@@ -88,4 +88,42 @@ describe('extension de base « Méga-Évolution »', () => {
     expect(titleMatches('Booster Méga-Évolution Méga-Gardevoir', 'booster', 'Méga-Évolution', 'Booster Méga-Évolution')).toBe(true);
     expect(titleMatches("Coffret Dresseur d'élite Méga-Évolution Méga-Lucario", 'etb', 'Méga-Évolution', "Coffret Dresseur d'Élite Méga-Évolution (Méga-Lucario)")).toBe(true);
   });
+
+  it("passe à la boutique suivante si la première refuse, puis ne réinterroge pas avant un jour", async () => {
+    const db = openDb(':memory:');
+    seedCatalog(db);
+    const png = Buffer.from('89504e470d0a1a0a', 'hex');
+    const hits: string[] = [];
+    const fetchFn = (async (url: string) => {
+      const u = String(url);
+      hits.push(u);
+      if (u.endsWith('/robots.txt')) return new Response('', { status: 404 });
+      if (u.includes('api.php')) return new Response(JSON.stringify({ query: { pages: [] } }), { headers: { 'content-type': 'application/json' } });
+      if (u === 'https://a.test/p') return new Response('<meta property="og:image" content="/img/a.png">', { headers: { 'content-type': 'text/html' } });
+      if (u === 'https://a.test/img/a.png') return new Response('refusé', { status: 403 });
+      if (u === 'https://b.test/p') return new Response('<meta property="og:image" content="https://b.test/b.png">', { headers: { 'content-type': 'text/html' } });
+      if (u === 'https://b.test/b.png') return new Response(png, { headers: { 'content-type': 'image/png' } });
+      if (u === 'https://c.test/p') return new Response('bloqué', { status: 403 });
+      return new Response('', { status: 404 });
+    }) as typeof fetch;
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'psf-img-'));
+    const ov = path.join(out, 'ov.json');
+    const id = 'display-36-boosters-mega-evolution-regne-delta';
+    const other = 'bundle-6-boosters-mega-evolution-regne-delta';
+    fs.writeFileSync(ov, JSON.stringify({ [id]: [{ page: 'https://a.test/p' }, { page: 'https://b.test/p' }], [other]: [{ page: 'https://c.test/p' }] }));
+    await resolveProductImages(db, new PoliteHttp(db, { fetchFn, perHostDelayMs: 0 }), ov, out);
+    const row = db.prepare('SELECT image_url FROM products WHERE id = ?').get(id) as { image_url: string };
+    expect(row.image_url).toMatch(/^products\//);
+    expect(fs.readFileSync(path.join(out, row.image_url))).toEqual(png);
+    const m = JSON.parse(fs.readFileSync(path.join(out, 'products', 'index.json'), 'utf8'));
+    expect(m[id].source).toContain('https://b.test/p');
+    expect(m[other].missingSince).toBeTruthy();
+
+    // Deuxième passage : la page bloquée n'est pas redemandée (attente d'un jour).
+    hits.length = 0;
+    const db2 = openDb(':memory:');
+    seedCatalog(db2);
+    await resolveProductImages(db2, new PoliteHttp(db2, { fetchFn, perHostDelayMs: 0 }), ov, out);
+    expect(hits.filter((h) => h.includes('.test/'))).toEqual([]);
+  });
 });

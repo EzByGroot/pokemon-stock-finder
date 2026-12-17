@@ -22,12 +22,15 @@ interface ManifestEntry {
   file?: string;
   source?: string;
   missingSince?: string;
+  /** Sources imposées (JSON) au moment de l'échec. */
+  forced?: string;
   v?: number;
 }
 type Manifest = Record<string, ManifestEntry>;
 
 const POKEPEDIA_API = 'https://www.pokepedia.fr/api.php';
 const RETRY_MISSING_MS = 7 * 24 * 3600_000; // produits sans photo : nouvelle recherche chaque semaine
+const RETRY_FORCED_MS = 24 * 3600_000; // sources imposées en échec : nouvel essai chaque jour
 /** À incrémenter quand la recherche change : les produits « sans photo » sont alors recherchés à nouveau. */
 const RESOLVER_VERSION = 3;
 const THUMB = 800; // largeur des miniatures (les originaux dépassent parfois 8 Mo)
@@ -156,23 +159,25 @@ async function download(http: PoliteHttp, url: string, dir: string, id: string):
   return file;
 }
 
-async function resolveOne(
+/** Candidats dans l'ordre : sources imposées, puis recherche Poképédia. L'appelant essaie de télécharger chacun. */
+async function* resolveOne(
   http: PoliteHttp,
   p: { id: string; name: string; category: string; set_name: string | null },
   forced: ImageSource[],
   otherSetNames: string[],
-): Promise<{ url: string; source: string } | null> {
+): AsyncGenerator<{ url: string; source: string }> {
   for (const src of forced) {
     try {
-      if ('image' in src) return { url: src.image, source: src.image };
+      if ('image' in src) yield { url: src.image, source: src.image };
       if ('pokepedia' in src) {
         const img = await pokepediaPage(http, src.pokepedia);
-        if (img) return { url: img, source: `Poképédia : ${src.pokepedia}` };
+        if (img) yield { url: img, source: `Poképédia : ${src.pokepedia}` };
       }
       if ('page' in src) {
         const r = await http.get(src.page, { ttlMs: 7 * 24 * 3600_000 });
         const img = parseProductPage(r.body).image;
-        if (img) return { url: new URL(img, src.page).href, source: src.page };
+        if (img) yield { url: new URL(img, src.page).href, source: src.page };
+        else log.warn(`Photo ${p.id} : pas d'image produit sur ${src.page}`);
       }
     } catch (e) {
       log.warn(`Photo ${p.id} : source ${JSON.stringify(src)} en échec (${(e as Error).message})`);
@@ -184,11 +189,13 @@ async function resolveOne(
       const results = await search(http, q);
       seen.push(...results.map((r) => r.title));
       const hit = results.find((r) => titleMatches(r.title, p.category, p.set_name, p.name, otherSetNames));
-      if (hit) return { url: hit.image, source: `Poképédia (${kind}) : ${hit.title}` };
+      if (hit) {
+        yield { url: hit.image, source: `Poképédia (${kind}) : ${hit.title}` };
+        return;
+      }
     }
   }
   log.info(`Photo ${p.id} : rien de sûr sur Poképédia (vu : ${[...new Set(seen)].slice(0, 8).join(' | ') || 'aucun résultat'})`);
-  return null;
 }
 
 /**
@@ -238,24 +245,27 @@ export async function resolveProductImages(db: DB, http: PoliteHttp, overridesFi
       found++;
       continue;
     }
-    if (m?.missingSince && m.v === RESOLVER_VERSION && !forced.length && Date.now() - Date.parse(m.missingSince) < RETRY_MISSING_MS) continue;
-    try {
-      const hit = await resolveOne(http, p, forced, otherSetNames);
-      if (!hit) {
-        manifest[p.id] = { missingSince: new Date().toISOString(), v: RESOLVER_VERSION };
-        continue;
+    // Rien trouvé récemment : on ne réinterroge pas les sites à chaque publication (toutes les 30 min).
+    // Sources imposées : nouvel essai chaque jour, ou tout de suite si la liste a changé.
+    const retryMs = forced.length ? RETRY_FORCED_MS : RETRY_MISSING_MS;
+    if (m?.missingSince && m.v === RESOLVER_VERSION && (m.forced ?? '[]') === forcedKey && Date.now() - Date.parse(m.missingSince) < retryMs) continue;
+    let done = false;
+    for await (const hit of resolveOne(http, p, forced, otherSetNames)) {
+      try {
+        const file = await download(http, hit.url, dir, p.id);
+        manifest[p.id] = { file, source: forced.length ? `${forcedKey} → ${hit.source}` : hit.source };
+        update.run(`products/${file}`, p.id);
+        found++;
+        fetched++;
+        log.info(`Photo ${p.id} : ${hit.source}`);
+        done = true;
+        break;
+      } catch (e) {
+        // Téléchargement refusé ou interrompu : on passe au candidat suivant.
+        log.warn(`Photo ${p.id} : téléchargement de ${hit.url} en échec (${(e as Error).message})`);
       }
-      const file = await download(http, hit.url, dir, p.id);
-      manifest[p.id] = { file, source: forced.length ? `${forcedKey} → ${hit.source}` : hit.source };
-      update.run(`products/${file}`, p.id);
-      found++;
-      fetched++;
-      log.info(`Photo ${p.id} : ${hit.source}`);
-    } catch (e) {
-      // Échec réseau (téléchargement interrompu…) : nouvel essai à la prochaine exécution.
-      log.warn(`Photo ${p.id} : échec (${(e as Error).message})`);
-      delete manifest[p.id];
     }
+    if (!done) manifest[p.id] = { missingSince: new Date().toISOString(), v: RESOLVER_VERSION, forced: forcedKey };
   }
   fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 1));
   log.info(`Photos : ${found}/${products.length} produits avec photo (${fetched} nouvelle(s))`);
