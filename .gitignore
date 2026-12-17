@@ -4,3 +4,5 @@ data/*.db*
 data/vapid.json
 .env
 dist-preview
+dist-standalone
+web/public/stock.json

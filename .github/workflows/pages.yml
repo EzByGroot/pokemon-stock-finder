@@ -1,0 +1,53 @@
+# Version gratuite de Pokémon Stock Finder, hébergée sur GitHub Pages.
+# Toutes les 30 minutes : vérifie les pages produits listées dans data/links.json
+# (prix + disponibilité publiés par les enseignes), génère stock.json, puis publie le site.
+name: Vérifier les stocks et publier
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Vérifier les pages produits (data/links.json)
+        run: npm run export:static -w server
+        continue-on-error: true
+      - name: Construire le site
+        run: npm run build:standalone -w web
+        env:
+          VITE_GITHUB_REPO: ${{ github.repository }}
+          VITE_GITHUB_BRANCH: ${{ github.ref_name }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist-standalone
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

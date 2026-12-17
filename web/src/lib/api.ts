@@ -6,6 +6,8 @@ export class ApiError extends Error {
 
 /** Aperçu sans serveur (build `npm run build:preview`) : l'API est simulée dans le navigateur. */
 export const IS_PREVIEW = import.meta.env.VITE_PREVIEW === '1';
+/** Version gratuite autonome (GitHub Pages, `npm run build:standalone`) : API exécutée dans le navigateur avec les vraies sources. */
+export const IS_STANDALONE = import.meta.env.VITE_STANDALONE === '1';
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   if (IS_PREVIEW) {
@@ -14,6 +16,14 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
       return (await mockRequest(method, url, body)) as T;
     } catch (e) {
       throw new ApiError((e as Error).message, e instanceof MockError ? e.status : 500);
+    }
+  }
+  if (IS_STANDALONE) {
+    const { localRequest, LocalError } = await import('../standalone/api');
+    try {
+      return (await localRequest(method, url, body)) as T;
+    } catch (e) {
+      throw new ApiError((e as Error).message, e instanceof LocalError ? e.status : 500);
     }
   }
   const res = await fetch(url, {

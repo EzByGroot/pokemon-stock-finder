@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { api } from '../lib/api';
+import { api, IS_STANDALONE } from '../lib/api';
 import { useAsync } from '../lib/useAsync';
 import { useLocation2 } from '../lib/location';
 import { useAppData } from '../lib/appdata';
 import { LocationBar } from '../components/LocationBar';
 import { RadiusSlider } from '../components/RadiusSlider';
 import { Notice, Toggle } from '../components/ui';
-import { currentSubscription, disablePush, enablePush, pushSupported } from '../lib/push';
+import { notificationsActive, disablePush, enablePush, pushSupported } from '../lib/push';
 import { formatDateTime } from '../lib/format';
 
 interface ConnectorsResponse {
@@ -24,7 +24,7 @@ export default function Settings() {
   const conn = useAsync(() => api.get<ConnectorsResponse>('/api/connectors'), []);
 
   useEffect(() => {
-    currentSubscription().then((s) => setPushOn(!!s));
+    notificationsActive().then(setPushOn);
   }, []);
 
   const togglePush = async (v: boolean) => {
@@ -73,6 +73,13 @@ export default function Settings() {
           <button
             className="btn btn-sm"
             onClick={async () => {
+              if (IS_STANDALONE) {
+                const reg = await navigator.serviceWorker?.getRegistration();
+                if (reg) await reg.showNotification('Pokémon Stock Finder', { body: 'Notification de test', icon: 'icon.svg' });
+                else new Notification('Pokémon Stock Finder', { body: 'Notification de test' });
+                setMsg({ kind: 'info', text: 'Notification de test affichée.' });
+                return;
+              }
               const r = await api.post<{ sent: number }>('/api/push/test');
               setMsg({ kind: 'info', text: `Notification de test envoyée à ${r.sent} appareil(s).` });
             }}
@@ -82,8 +89,15 @@ export default function Settings() {
         )}
         {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
         <div className="muted small">Sur iPhone, ajoutez d'abord l'application à l'écran d'accueil (Partager → « Sur l'écran d'accueil ») pour recevoir les notifications push.</div>
+        {IS_STANDALONE && (
+          <div className="muted small">
+            Version gratuite : les alertes sont vérifiées par l'application elle-même, quand elle est ouverte ou en arrière-plan récent. Elles ne peuvent pas vous réveiller si l'app est fermée
+            depuis longtemps.
+          </div>
+        )}
       </section>
 
+      {!IS_STANDALONE && (
       <section className="card settings-section">
         <h2>Mode démonstration</h2>
         <p className="muted">
@@ -114,6 +128,7 @@ export default function Settings() {
           </button>
         </div>
       </section>
+      )}
 
       <section className="card settings-section">
         <h2>Sources de données</h2>

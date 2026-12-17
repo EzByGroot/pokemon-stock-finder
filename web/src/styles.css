@@ -544,3 +544,16 @@ section .card h3 { margin-bottom: 0.4rem; }
   .nav-icon svg { width: 20px; height: 20px; }
   .stats .stat-value { font-size: 1.35rem; }
 }
+
+/* Version gratuite : ligne à copier pour data/links.json */
+.code-line {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  margin: 4px 0 8px;
+  user-select: all;
+}

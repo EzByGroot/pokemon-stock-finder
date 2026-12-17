@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Modal, Notice, StatusBadge } from './ui';
-import { api, qs } from '../lib/api';
+import { api, qs, IS_STANDALONE } from '../lib/api';
 import { useLocation2 } from '../lib/location';
 import { useAppData } from '../lib/appdata';
 import { RADIUS_STEPS, formatDistance } from '../lib/format';
@@ -186,7 +186,68 @@ export function AlertModal({ productId, onClose, onDone }: { productId?: string;
 }
 
 /** Ajout d'une page produit d'enseigne à surveiller. */
-export function AddLinkModal({ productId, onClose, onDone }: { productId?: string; onClose: () => void; onDone: (productId: string) => void }) {
+export function AddLinkModal(props: { productId?: string; onClose: () => void; onDone: (productId: string) => void }) {
+  return IS_STANDALONE ? <AddLinkGithub {...props} /> : <AddLinkServer {...props} />;
+}
+
+/** Version gratuite : les pages surveillées sont listées dans data/links.json du dépôt, vérifiées toutes les 30 min par GitHub Actions. */
+function AddLinkGithub({ productId, onClose }: { productId?: string; onClose: () => void }) {
+  const [url, setUrl] = useState('');
+  const [copied, setCopied] = useState(false);
+  const repo = import.meta.env.VITE_GITHUB_REPO as string | undefined;
+  const branch = (import.meta.env.VITE_GITHUB_BRANCH as string | undefined) || 'main';
+  const ok = /^https?:\/\/\S+$/.test(url.trim());
+  const line = JSON.stringify(productId ? { url: url.trim(), productId } : { url: url.trim() });
+  return (
+    <Modal title="Surveiller une page produit" onClose={onClose}>
+      <Notice>
+        Dans la version gratuite, les pages produits sont vérifiées <strong>toutes les 30 minutes par GitHub</strong> (prix et disponibilité publiés par l'enseigne). La liste se trouve dans le
+        fichier <code>data/links.json</code> de votre dépôt.
+      </Notice>
+      <div className="field">
+        <label>URL de la page produit</label>
+        <input type="url" placeholder="https://www.exemple.fr/produit/…" value={url} onChange={(e) => setUrl(e.target.value)} />
+      </div>
+      {ok && (
+        <>
+          <div className="muted small">1. Copiez cette ligne :</div>
+          <pre className="code-line">{line}</pre>
+          <div className="muted small">
+            2. Ouvrez <code>data/links.json</code> sur GitHub (crayon « Modifier »), ajoutez la ligne entre les crochets <code>[ ]</code> (séparée des autres par une virgule), puis
+            « Commit changes ». La page apparaîtra ici après la prochaine vérification (quelques minutes).
+          </div>
+        </>
+      )}
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={onClose}>
+          Fermer
+        </button>
+        {ok && (
+          <button
+            className="btn"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(line);
+                setCopied(true);
+              } catch {
+                setCopied(false);
+              }
+            }}
+          >
+            {copied ? 'Copié ✔' : 'Copier'}
+          </button>
+        )}
+        {repo && (
+          <a className="btn btn-primary" href={`https://github.com/${repo}/edit/${branch}/data/links.json`} target="_blank" rel="noreferrer">
+            Ouvrir sur GitHub
+          </a>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+function AddLinkServer({ productId, onClose, onDone }: { productId?: string; onClose: () => void; onDone: (productId: string) => void }) {
   const [url, setUrl] = useState('');
   const [pid, setPid] = useState(productId ?? '');
   const [auto, setAuto] = useState(!productId);

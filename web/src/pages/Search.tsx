@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { api, qs } from '../lib/api';
+import { api, qs, IS_STANDALONE } from '../lib/api';
 import { useAsync, useDebounced } from '../lib/useAsync';
 import { useLocation2 } from '../lib/location';
 import { useAppData } from '../lib/appdata';
@@ -152,9 +152,11 @@ export default function Search() {
           <button className="btn" onClick={() => setModal('link')}>
             + {isMobile ? 'Page produit' : 'Surveiller une page produit'}
           </button>
-          <button className="btn btn-ghost" onClick={() => setModal('product')}>
-            + {isMobile ? 'Produit' : 'Ajouter un produit'}
-          </button>
+          {!IS_STANDALONE && (
+            <button className="btn btn-ghost" onClick={() => setModal('product')}>
+              + {isMobile ? 'Produit' : 'Ajouter un produit'}
+            </button>
+          )}
         </div>
       </header>
       <LocationBar />

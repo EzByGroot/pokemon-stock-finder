@@ -45,6 +45,38 @@ npm run demo:clear                     # les supprime
 
 > La géolocalisation et les notifications push exigent un **contexte sécurisé** : `localhost`, ou HTTPS en production (derrière Caddy ou Nginx, par exemple).
 
+## Version gratuite en ligne (GitHub Pages)
+
+La façon la plus simple d'utiliser l'application sur téléphone, **sans serveur à payer** :
+
+| | Version gratuite (GitHub Pages) | Version serveur |
+|---|---|---|
+| Hébergement | GitHub Pages, gratuit, HTTPS | Votre serveur (VPS, Railway…) |
+| Magasins réels (OpenStreetMap) | ✅ interrogés par votre navigateur | ✅ interrogés par le serveur |
+| GPS, iPhone et Android | ✅ | ✅ |
+| Stock en ligne + prix (pages produits) | ✅ vérifié toutes les 30 min par GitHub Actions | ✅ vérifié toutes les 30 min |
+| Ajouter une page produit | en modifiant `data/links.json` sur GitHub | depuis l'app |
+| Signalements, favoris, alertes | gardés dans votre navigateur (un appareil) | partagés via le serveur |
+| Notifications | quand l'app est ouverte ou récemment utilisée | push, même app fermée |
+
+**Mise en place** (une seule fois) :
+1. Mettre ce projet dans un dépôt GitHub **public** (Pages et Actions sont gratuits pour les dépôts publics).
+2. Dans le dépôt : *Settings → Pages → Source : GitHub Actions*.
+3. Le workflow `.github/workflows/pages.yml` se lance à chaque modification et toutes les 30 minutes ; l'app est disponible sur `https://<votre-compte>.github.io/<nom-du-dépôt>/`.
+
+**Ajouter une page produit à surveiller** : bouton « Page produit » dans Recherche → il prépare la ligne à ajouter dans `data/links.json`, par exemple :
+
+```json
+[
+  { "url": "https://www.exemple.fr/produit/etb-151.html" },
+  { "url": "https://www.exemple.fr/produit/display.html", "productId": "display-ecarlate-et-violet-151" }
+]
+```
+
+Sans `productId`, le produit est reconnu automatiquement d'après le nom affiché sur la page. Construire localement : `npm run export:static -w server && npm run build:standalone -w web` (résultat dans `web/dist-standalone`).
+
+Limites propres à cette version : GitHub ne garantit pas l'heure exacte des tâches planifiées (souvent quelques minutes de retard), les tâches planifiées sont mises en pause après 60 jours sans activité sur le dépôt, et certains sites d'enseignes bloquent les serveurs de GitHub (la page passe alors en « Stock inconnu », jamais en « En stock »).
+
 ## Fonctionnalités
 
 - **Pensée pour le téléphone** :
