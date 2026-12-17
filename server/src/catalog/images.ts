@@ -72,6 +72,13 @@ export function titleMatches(title: string, category: string, setName: string | 
     if (!o || o.length < 5 || SERIES.has(o) || o === own || own.includes(o)) continue;
     if (t.includes(` ${o} `)) return false;
   }
+  // Extension de base qui porte le nom de la série (« Méga-Évolution ») : tous les titres de la série
+  // le contiennent, donc on exige que le reste du titre soit seulement un Pokémon Méga (« Méga-Lucario »),
+  // et pas le nom d'une autre extension (« Poings Fluides Méga-Lucario Z »).
+  if (SERIES.has(own)) {
+    const rest = t.replace(/\b(coffret|dresseur|d|elite|etb|booster|bundle|display|boosters|collection)\b/g, ' ').replace(` ${own} `, ' ').replace(/\s+/g, ' ').trim();
+    if (rest && !/^mega [a-z]+( [xy])?$/.test(rest)) return false;
+  }
   const setWords = new Set(own.split(' '));
   const specific = norm(productName.replace(/\([^)]*\)/g, ' '))
     .split(' ')

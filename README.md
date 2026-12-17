@@ -75,6 +75,8 @@ La façon la plus simple d'utiliser l'application sur téléphone, **sans serveu
 
 Sans `productId`, le produit est reconnu automatiquement d'après le nom affiché sur la page. Construire localement : `npm run export:static -w server && npm run build:standalone -w web` (résultat dans `web/dist-standalone`).
 
+**Photos des produits** : à chaque exécution, GitHub Actions cherche la photo officielle de l'emballage sur [Poképédia](https://www.pokepedia.fr) (photos des boîtes françaises). Une photo n'est retenue que si le titre correspond au type de produit et à l'extension. Elle est téléchargée une seule fois, puis servie avec l'application. Pour imposer une photo, ajoutez une source dans `data/product-images.json`, par exemple `{ "display-36-boosters-mega-evolution-regne-delta": [{ "page": "https://www.exemple.fr/produit/display.html" }] }`. Les sources possibles sont `image` (adresse directe), `page` (page produit) et `pokepedia` (titre de page). Les Displays et Bundles n'ont pas de photo sur Poképédia : ils prennent celle de l'enseigne dès que leur page produit est surveillée.
+
 Limites propres à cette version : GitHub ne garantit pas l'heure exacte des tâches planifiées (souvent quelques minutes de retard), les tâches planifiées sont mises en pause après 60 jours sans activité sur le dépôt, et certains sites d'enseignes bloquent les serveurs de GitHub (la page passe alors en « Stock inconnu », jamais en « En stock »).
 
 ## Fonctionnalités

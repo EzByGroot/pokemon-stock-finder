@@ -81,3 +81,11 @@ describe('règles de correspondance resserrées', () => {
     expect(titleMatches('Collection Ultra-Premium Écarlate et Violet 151 Mew', 'upc', '151', 'Coffret Ultra Premium Mew – Écarlate et Violet 151', sets)).toBe(true);
   });
 });
+
+describe('extension de base « Méga-Évolution »', () => {
+  it('ne prend pas le booster d’une extension inconnue de la même série', () => {
+    expect(titleMatches('Booster Méga-Évolution Poings Fluides Méga-Lucario Z', 'booster', 'Méga-Évolution', 'Booster Méga-Évolution')).toBe(false);
+    expect(titleMatches('Booster Méga-Évolution Méga-Gardevoir', 'booster', 'Méga-Évolution', 'Booster Méga-Évolution')).toBe(true);
+    expect(titleMatches("Coffret Dresseur d'élite Méga-Évolution Méga-Lucario", 'etb', 'Méga-Évolution', "Coffret Dresseur d'Élite Méga-Évolution (Méga-Lucario)")).toBe(true);
+  });
+});
