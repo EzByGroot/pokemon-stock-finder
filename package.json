@@ -1,0 +1,20 @@
+{
+  "name": "pokemon-stock-finder",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Trouver les produits Pokémon TCG en stock dans les magasins physiques autour de soi",
+  "workspaces": ["server", "web"],
+  "scripts": {
+    "dev": "concurrently -n api,web -c yellow,cyan \"npm run dev -w server\" \"npm run dev -w web\"",
+    "build": "npm run build -w web && npm run build -w server",
+    "start": "npm run start -w server",
+    "test": "npm test -w server",
+    "demo:load": "npm run demo:load -w server",
+    "demo:clear": "npm run demo:clear -w server",
+    "sync:stores": "npm run sync:stores -w server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  },
+  "engines": { "node": ">=20" }
+}
