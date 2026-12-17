@@ -30,9 +30,23 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Vérifier les pages produits (data/links.json)
+      # Photos des produits : gardées d'une exécution à l'autre (téléchargées une seule fois).
+      - name: Restaurer les photos des produits
+        uses: actions/cache/restore@v4
+        with:
+          path: web/public/products
+          key: product-photos-${{ github.run_id }}
+          restore-keys: product-photos-
+      - name: Vérifier les pages produits (data/links.json) et les photos
         run: npm run export:static -w server
         continue-on-error: true
+      - name: Enregistrer les photos des produits
+        uses: actions/cache/save@v4
+        if: always()
+        continue-on-error: true
+        with:
+          path: web/public/products
+          key: product-photos-${{ hashFiles('web/public/products/index.json') }}
       - name: Construire le site
         run: npm run build:standalone -w web
         env:

@@ -8,6 +8,7 @@ import { PoliteHttp } from './lib/http.js';
 import { queryStock } from './stock/query.js';
 import type { LinkRow } from './connectors/product-page.js';
 import { log } from './lib/log.js';
+import { resolveProductImages } from './catalog/images.js';
 
 /**
  * Version autonome (GitHub Pages) : vérifie les pages produits listées dans data/links.json
@@ -19,6 +20,13 @@ export async function exportStatic(linksFile: string, outFile: string) {
   seedCatalog(db);
   await syncSetsFromTcgdex(db).catch((e) => log.warn('TCGdex indisponible :', (e as Error).message));
   const http = new PoliteHttp(db, { perHostDelayMs: 5000 });
+
+  // Photos officielles des produits (téléchargées une fois, puis réutilisées depuis le cache).
+  try {
+    await resolveProductImages(db, http, path.join(path.dirname(linksFile), 'product-images.json'), path.dirname(outFile));
+  } catch (e) {
+    log.warn('Photos des produits :', (e as Error).message);
+  }
 
   let links: { url: string; productId?: string }[] = [];
   try {

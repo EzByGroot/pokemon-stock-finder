@@ -22,6 +22,58 @@ interface SeedSet {
 
 const SEED: SeedSet[] = [
   {
+    setId: 'me06', setName: 'Règne Delta', serie: 'me', releaseDate: '2026-11-06',
+    products: [
+      ['etb', "Coffret Dresseur d'Élite Méga-Évolution – Règne Delta"],
+      ['display', 'Display 36 boosters Méga-Évolution – Règne Delta'],
+      ['booster', 'Booster Méga-Évolution – Règne Delta'],
+      ['bundle', 'Bundle 6 boosters Méga-Évolution – Règne Delta'],
+    ],
+  },
+  {
+    setId: 'me05.5', setName: '30e Anniversaire', serie: 'me', releaseDate: '2026-09-16',
+    products: [
+      ['etb', "Coffret Dresseur d'Élite 30e Anniversaire"],
+      ['bundle', 'Bundle 6 boosters 30e Anniversaire'],
+      ['upc', 'Coffret Ultra-Premium 30e Anniversaire'],
+      ['collection', 'Coffret Collection Classeur 30e Anniversaire'],
+    ],
+  },
+  {
+    setId: 'me05', setName: 'Nuit Noire', serie: 'me', releaseDate: '2026-07-17',
+    products: [
+      ['etb', "Coffret Dresseur d'Élite Méga-Évolution – Nuit Noire"],
+      ['display', 'Display 36 boosters Méga-Évolution – Nuit Noire'],
+      ['booster', 'Booster Méga-Évolution – Nuit Noire'],
+      ['bundle', 'Bundle 6 boosters Méga-Évolution – Nuit Noire'],
+    ],
+  },
+  {
+    setId: 'me04', setName: 'Chaos Ascendant', serie: 'me', releaseDate: '2026-05-22',
+    products: [
+      ['etb', "Coffret Dresseur d'Élite Méga-Évolution – Chaos Ascendant"],
+      ['display', 'Display 36 boosters Méga-Évolution – Chaos Ascendant'],
+      ['booster', 'Booster Méga-Évolution – Chaos Ascendant'],
+      ['bundle', 'Bundle 6 boosters Méga-Évolution – Chaos Ascendant'],
+    ],
+  },
+  {
+    setId: 'me03', setName: 'Équilibre Parfait', serie: 'me', releaseDate: '2026-03-27',
+    products: [
+      ['etb', "Coffret Dresseur d'Élite Méga-Évolution – Équilibre Parfait"],
+      ['display', 'Display 36 boosters Méga-Évolution – Équilibre Parfait'],
+      ['booster', 'Booster Méga-Évolution – Équilibre Parfait'],
+      ['bundle', 'Bundle 6 boosters Méga-Évolution – Équilibre Parfait'],
+    ],
+  },
+  {
+    setId: 'me02.5', setName: 'Héros Transcendants', serie: 'me', releaseDate: '2026-01-30',
+    products: [
+      ['etb', "Coffret Dresseur d'Élite Méga-Évolution – Héros Transcendants"],
+      ['bundle', 'Bundle 6 boosters Méga-Évolution – Héros Transcendants'],
+    ],
+  },
+  {
     setId: 'me02', setName: 'Flammes Fantasmagoriques', serie: 'me', releaseDate: '2025-11-14',
     products: [
       ['etb', "Coffret Dresseur d'Élite Méga-Évolution – Flammes Fantasmagoriques"],
@@ -113,7 +165,8 @@ export function tcgdexLogo(serie: string, setId: string) {
 }
 
 export function seedCatalog(db: DB) {
-  const already = db.prepare("SELECT value FROM meta WHERE key = 'catalog_seed_v1'").get();
+  // v2 : ajout des extensions 2026 (les produits existants ne sont pas touchés).
+  const already = db.prepare("SELECT value FROM meta WHERE key = 'catalog_seed_v2'").get();
   if (already) return;
   const now = nowIso();
   const setStmt = db.prepare(
@@ -129,6 +182,6 @@ export function seedCatalog(db: DB) {
       setStmt.run(s.setId, s.setName, s.serie, s.releaseDate, logo, now);
       for (const [category, name] of s.products) prodStmt.run(slugify(name), name, category, s.setId, s.setName, logo, s.releaseDate, now);
     }
-    db.prepare("INSERT INTO meta(key, value) VALUES ('catalog_seed_v1', ?)").run(now);
+    db.prepare("INSERT INTO meta(key, value) VALUES ('catalog_seed_v2', ?) ON CONFLICT(key) DO NOTHING").run(now);
   })();
 }

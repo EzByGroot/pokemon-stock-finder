@@ -1,0 +1,57 @@
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { openDb } from '../src/db/index.js';
+import { seedCatalog } from '../src/catalog/seed.js';
+import { PoliteHttp } from '../src/lib/http.js';
+import { resolveProductImages, titleMatches } from '../src/catalog/images.js';
+
+describe('photos produits', () => {
+  it('ne garde que les pages Poképédia du bon produit', () => {
+    expect(titleMatches("Coffret Dresseur d'élite Méga-Évolution Règne Delta", 'etb', 'Règne Delta', "Coffret Dresseur d'Élite Méga-Évolution – Règne Delta")).toBe(true);
+    expect(titleMatches('Méga-Évolution Règne Delta', 'etb', 'Règne Delta', 'x')).toBe(false);
+    expect(titleMatches("Coffret Dresseur d'élite Méga-Évolution Nuit Noire", 'etb', 'Règne Delta', 'x')).toBe(false);
+    expect(titleMatches('Bundle Écarlate et Violet 151', 'bundle', '151', 'Bundle 6 boosters Écarlate et Violet – 151')).toBe(true);
+    expect(titleMatches("Coffret Dresseur d'élite Méga-Évolution", 'etb', 'Méga-Évolution', "Coffret Dresseur d'Élite Méga-Évolution (Méga-Gardevoir)")).toBe(false);
+    expect(titleMatches('Display Règne Delta', 'booster', 'Règne Delta', 'Booster Méga-Évolution – Règne Delta')).toBe(false);
+  });
+
+  it('télécharge la photo trouvée, puis la réutilise sans requête', async () => {
+    const db = openDb(':memory:');
+    seedCatalog(db);
+    const png = Buffer.from('89504e470d0a1a0a', 'hex');
+    let calls = 0;
+    const fetchFn = (async (url: string) => {
+      calls++;
+      const u = String(url);
+      if (u.endsWith('/robots.txt')) return new Response('', { status: 404 });
+      if (u.includes('api.php')) {
+        const q = decodeURIComponent(new URL(u).searchParams.get('gsrsearch') ?? '');
+        const pages = q.includes('Règne Delta') && q.startsWith("Coffret Dresseur d'Élite")
+          ? [{ title: "Coffret Dresseur d'élite Méga-Évolution Règne Delta", index: 1, original: { source: 'https://www.pokepedia.fr/images/etb-rd.png' } }]
+          : [{ title: 'Méga-Évolution Règne Delta', index: 1, original: { source: 'https://www.pokepedia.fr/images/logo.png' } }];
+        return new Response(JSON.stringify({ query: { pages } }), { headers: { 'content-type': 'application/json' } });
+      }
+      if (u.endsWith('.png')) return new Response(png, { headers: { 'content-type': 'image/png' } });
+      return new Response('', { status: 404 });
+    }) as typeof fetch;
+    const http = new PoliteHttp(db, { fetchFn, perHostDelayMs: 0 });
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'psf-img-'));
+    await resolveProductImages(db, http, path.join(out, 'none.json'), out);
+    const etb = db.prepare("SELECT image_url FROM products WHERE id = 'coffret-dresseur-d-elite-mega-evolution-regne-delta'").get() as { image_url: string };
+    expect(etb.image_url).toBe('products/coffret-dresseur-d-elite-mega-evolution-regne-delta.png');
+    expect(fs.readFileSync(path.join(out, 'products', 'coffret-dresseur-d-elite-mega-evolution-regne-delta.png'))).toEqual(png);
+    // Le booster ne doit pas récupérer le logo de l'extension.
+    const booster = db.prepare("SELECT image_url FROM products WHERE id = 'booster-mega-evolution-regne-delta'").get() as { image_url: string };
+    expect(booster.image_url).not.toContain('products/');
+
+    // Deuxième passage : photo réutilisée, produits sans photo pas redemandés avant 24 h.
+    const db2 = openDb(':memory:');
+    seedCatalog(db2);
+    calls = 0;
+    await resolveProductImages(db2, new PoliteHttp(db2, { fetchFn, perHostDelayMs: 0 }), path.join(out, 'none.json'), out);
+    expect(calls).toBe(0);
+    expect((db2.prepare("SELECT image_url FROM products WHERE id = 'coffret-dresseur-d-elite-mega-evolution-regne-delta'").get() as { image_url: string }).image_url).toContain('products/');
+  });
+});

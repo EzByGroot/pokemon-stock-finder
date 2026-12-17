@@ -77,6 +77,26 @@ export class PoliteHttp {
     return res;
   }
 
+  /** Téléchargement binaire (images), avec les mêmes règles : robots.txt, délai par domaine, User-Agent. */
+  async getBinary(url: string, maxBytes = 8_000_000): Promise<{ bytes: Buffer; contentType: string | null }> {
+    const u = new URL(url);
+    if (this.opts.respectRobots !== false && !(await this.robotsAllowed(u))) {
+      throw new HttpError(`robots.txt de ${u.host} interdit l'accès à ${u.pathname}`, 'robots');
+    }
+    return this.throttled(u.host, async () => {
+      let r: Response;
+      try {
+        r = await this.fetchFn(url, { redirect: 'follow', headers: { 'User-Agent': this.ua }, signal: AbortSignal.timeout(30_000) });
+      } catch (e) {
+        throw new HttpError(`Erreur réseau pour ${url} : ${(e as Error).message}`, 'network');
+      }
+      if (!r.ok) throw new HttpError(`HTTP ${r.status} pour ${url}`, r.status === 403 || r.status === 429 ? 'blocked' : 'http', r.status);
+      const bytes = Buffer.from(await r.arrayBuffer());
+      if (bytes.length > maxBytes) throw new HttpError(`Fichier trop gros (${bytes.length} octets) : ${url}`, 'http');
+      return { bytes, contentType: r.headers.get('content-type') };
+    });
+  }
+
   private async rawFetch(url: string, init: { headers?: Record<string, string>; method?: string; body?: string }): Promise<HttpResult> {
     let r: Response;
     try {
