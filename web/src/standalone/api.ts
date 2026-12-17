@@ -19,7 +19,12 @@ export class LocalError extends Error {
   }
 }
 
-const OVERPASS = [import.meta.env.VITE_OVERPASS_URL || 'https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+// Serveurs Overpass publics (autorisant les requêtes depuis un navigateur), essayés dans l'ordre.
+const OVERPASS = [
+  import.meta.env.VITE_OVERPASS_URL || 'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+];
 const NOMINATIM = 'https://nominatim.openstreetmap.org';
 const TILE_TTL = 14 * 86400_000;
 
@@ -91,47 +96,119 @@ async function loadSnapshot(force = false) {
 type CachedStore = ParsedStore & { tile?: string };
 const STORE_KEY = 'psf.local.stores.v1';
 const storeCache: { tiles: Record<string, number>; stores: Record<string, CachedStore> } = ls.get(STORE_KEY, { tiles: {}, stores: {} });
-const inflight = new Map<string, Promise<{ status: 'ok' | 'refreshed' | 'error'; message?: string }>>();
+
+/*
+ * Chargement par blocs de 1° × 1° (≈ 110 × 80 km), du plus proche au plus lointain :
+ * une seule requête pour 200 km de rayon est trop lourde (erreur 504 d'Overpass).
+ * Les blocs proches sont attendus ; les autres se chargent en arrière-plan et la page
+ * se met à jour au fur et à mesure (événement « psf:stores »).
+ */
+const BLOCK_DEG = 1;
+type Block = { key: string; tiles: string[]; dist: number };
+const blockState = new Map<string, Promise<boolean>>(); // bloc en cours
+let lastError: string | null = null;
+let retries = 0;
+let lastZone = '';
+let generation = 0; // change à chaque nouvelle zone : les blocs lointains d'une ancienne zone sont abandonnés
+let queue: Promise<unknown> = Promise.resolve();
+
+function saveStoreCache() {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(storeCache));
+  } catch {
+    /* cache trop gros : il reste en mémoire pour cette session */
+  }
+}
 
 async function overpass(query: string): Promise<{ elements: never[] }> {
   let last: Error | null = null;
   for (const url of OVERPASS) {
     try {
-      const r = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: query }), signal: AbortSignal.timeout(90_000) });
+      const r = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: query }), signal: AbortSignal.timeout(100_000) });
       if (r.ok) return r.json();
       last = new Error(`HTTP ${r.status}`);
     } catch (e) {
-      last = e as Error;
+      last = (e as Error).name === 'TimeoutError' ? new Error('délai dépassé') : (e as Error);
     }
   }
   throw last ?? new Error('Overpass indisponible');
 }
 
-function ensureCoverage(lat: number, lon: number, radius: number) {
-  const tiles = tilesForBBox(bboxAround(lat, lon, radius));
-  const missing = tiles.filter((t) => !storeCache.tiles[t] || Date.now() - storeCache.tiles[t] > TILE_TTL);
-  if (!missing.length) return Promise.resolve({ status: 'ok' as const });
-  const key = missing.sort().join(',');
-  if (inflight.has(key)) return inflight.get(key)!;
-  const p = (async () => {
-    try {
-      const json = await overpass(buildOverpassQuery(unionBBox(missing.map(tileBBox))));
-      for (const s of parseOverpass(json)) storeCache.stores[s.id] = s;
-      for (const t of missing) storeCache.tiles[t] = Date.now();
+function loadBlock(bl: Block, gen?: number): Promise<boolean> {
+  const running = blockState.get(bl.key);
+  if (running) return running;
+  // Une requête à la fois vers Overpass (limite d'usage des serveurs publics).
+  const p = (queue = queue.then(async () => {
+    if (gen != null && gen !== generation) return false; // zone abandonnée : on ne charge pas
+    for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        localStorage.setItem(STORE_KEY, JSON.stringify(storeCache));
-      } catch {
-        /* cache trop gros : il restera en mémoire pour cette session */
+        const json = await overpass(buildOverpassQuery(unionBBox(bl.tiles.map(tileBBox))));
+        for (const st of parseOverpass(json)) storeCache.stores[st.id] = st;
+        for (const t of bl.tiles) storeCache.tiles[t] = Date.now();
+        saveStoreCache();
+        lastError = null;
+        return true;
+      } catch (e) {
+        lastError = (e as Error).message;
+        if (attempt === 0) await new Promise((r) => setTimeout(r, 4000));
       }
-      return { status: 'refreshed' as const };
-    } catch (e) {
-      return { status: 'error' as const, message: `Impossible de récupérer les magasins OpenStreetMap (${(e as Error).message}). Réessayez dans un instant ou réduisez le rayon.` };
-    } finally {
-      inflight.delete(key);
     }
-  })();
-  inflight.set(key, p);
+    return false;
+  })).finally(() => {
+    blockState.delete(bl.key);
+    notifyStores();
+  }) as Promise<boolean>;
+  blockState.set(bl.key, p);
   return p;
+}
+
+let notifyTimer: ReturnType<typeof setTimeout> | null = null;
+function notifyStores() {
+  if (notifyTimer) return;
+  notifyTimer = setTimeout(() => {
+    notifyTimer = null;
+    window.dispatchEvent(new Event('psf:stores'));
+  }, 1500);
+}
+
+async function ensureCoverage(lat: number, lon: number, radius: number): Promise<{ status: 'ok' | 'refreshed' | 'error' | 'loading'; message?: string }> {
+  const fresh = (t: string) => storeCache.tiles[t] && Date.now() - storeCache.tiles[t] <= TILE_TTL;
+  const missing = tilesForBBox(bboxAround(lat, lon, radius)).filter((t) => !fresh(t));
+  if (!missing.length) return { status: 'ok' };
+  const groups = new Map<string, string[]>();
+  for (const t of missing) {
+    const [tl, tn] = t.split(':').map(Number);
+    const key = `${Math.floor(tl / BLOCK_DEG)}:${Math.floor(tn / BLOCK_DEG)}`;
+    groups.set(key, [...(groups.get(key) ?? []), t]);
+  }
+  const blocks: Block[] = [...groups].map(([key, tiles]) => {
+    const b = unionBBox(tiles.map(tileBBox));
+    const cLat = Math.min(Math.max(lat, b.south), b.north);
+    const cLon = Math.min(Math.max(lon, b.west), b.east);
+    return { key, tiles, dist: haversineKm(lat, lon, cLat, cLon) };
+  });
+  blocks.sort((a, b) => a.dist - b.dist);
+  // On attend les blocs qui touchent les 30 premiers km ; le reste continue en arrière-plan.
+  const near = blocks.filter((b) => b.dist <= Math.min(radius, 30));
+  const far = blocks.filter((b) => !near.includes(b));
+  const key = `${lat.toFixed(2)}:${lon.toFixed(2)}:${radius}`;
+  if (key !== lastZone) {
+    lastZone = key;
+    generation++;
+  }
+  const gen = generation;
+  const nearOk = await Promise.all(near.map((b) => loadBlock(b)));
+  far.forEach((b) => void loadBlock(b, gen));
+  if (nearOk.includes(false)) {
+    if (retries < 6) {
+      retries++;
+      setTimeout(() => window.dispatchEvent(new Event('psf:stores')), 20_000 * retries);
+    }
+    return { status: 'error', message: `Impossible de récupérer les magasins OpenStreetMap (${lastError ?? 'erreur'}). Nouvel essai automatique dans un instant.` };
+  }
+  retries = 0;
+  if (far.length) return { status: 'loading', message: `Chargement des magasins plus lointains : ${far.length} zone(s) restante(s)…` };
+  return { status: 'refreshed' };
 }
 
 function storesIn(lat: number, lon: number, radius: number, rets: string[] = []) {

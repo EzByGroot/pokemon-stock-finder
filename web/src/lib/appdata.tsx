@@ -30,6 +30,11 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
   const [version, setVersion] = useState(0);
   const bump = useCallback(() => setVersion((v) => v + 1), []);
+  // Version gratuite : les magasins lointains arrivent en arrière-plan → rafraîchir les pages.
+  useEffect(() => {
+    window.addEventListener('psf:stores', bump);
+    return () => window.removeEventListener('psf:stores', bump);
+  }, [bump]);
 
   const refreshSettings = useCallback(async () => {
     const s = await api.get<{ demoMode: boolean; notificationsEnabled: boolean }>('/api/settings');

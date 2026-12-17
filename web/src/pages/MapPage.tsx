@@ -297,7 +297,8 @@ export default function MapPage() {
               ⟳ Rechercher dans cette zone
             </button>
           )}
-          {data?.coverage.status === 'error' && <div className="mmap-warn">Magasins OpenStreetMap indisponibles : affichage du cache</div>}
+          {data?.coverage.status === 'error' && <div className="mmap-warn">Magasins OpenStreetMap indisponibles pour l'instant : nouvel essai automatique</div>}
+          {data?.coverage.status === 'loading' && <div className="mmap-warn mmap-info">Chargement des magasins plus lointains…</div>}
           {error && <div className="mmap-warn">{error}</div>}
         </div>
         <BottomSheet
@@ -355,6 +356,7 @@ export default function MapPage() {
         <Legend />
       </div>
       {data?.coverage.status === 'error' && <Notice kind="warn">{data.coverage.message}</Notice>}
+      {data?.coverage.status === 'loading' && <Notice>{data.coverage.message}</Notice>}
       {error && <Notice kind="error">{error}</Notice>}
 
       <div className="map-layout">

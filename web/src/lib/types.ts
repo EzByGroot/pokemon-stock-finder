@@ -121,6 +121,6 @@ export interface NotificationItem {
 }
 
 export interface Coverage {
-  status: 'ok' | 'refreshed' | 'error' | 'skipped';
+  status: 'ok' | 'refreshed' | 'error' | 'skipped' | 'loading';
   message?: string;
 }

@@ -44,7 +44,8 @@ export default function Home() {
       {error && <Notice kind="error">Serveur injoignable : {error}</Notice>}
       {data && (
         <>
-          {data.coverage.status === 'error' && <Notice kind="warn">{data.coverage.message} — les magasins déjà en cache restent affichés.</Notice>}
+          {data.coverage.status === 'error' && <Notice kind="warn">{data.coverage.message} Les magasins déjà chargés restent affichés.</Notice>}
+          {data.coverage.status === 'loading' && <Notice>{data.coverage.message}</Notice>}
           <section className="stats">
             <div className="stat">
               <div className="stat-value">{data.storesCount}</div>
