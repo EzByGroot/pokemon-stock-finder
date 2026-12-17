@@ -1,5 +1,6 @@
 import { NavLink, Route, Routes } from 'react-router-dom';
 import { useAppData } from './lib/appdata';
+import { IS_PREVIEW } from './lib/api';
 import { IconBell, IconHome, IconMap, IconSearch, IconSettings, IconStar } from './components/Icons';
 import Home from './pages/Home';
 import MapPage from './pages/MapPage';
@@ -24,7 +25,7 @@ export default function App() {
     <div className={`app ${demoMode ? 'with-demo' : ''}`}>
       <aside className="sidebar">
         <div className="brand">
-          <img src="/icon.svg" alt="" width={36} height={36} />
+          <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={36} height={36} />
           <div>
             <div className="brand-name">Pokémon Stock Finder</div>
             <div className="brand-sub">Stocks TCG près de chez vous</div>
@@ -46,7 +47,13 @@ export default function App() {
         </div>
       </aside>
       <main className="content">
-        {demoMode && (
+        {IS_PREVIEW ? (
+          <div className="demo-banner">
+            <strong>APERÇU DÉMO</strong>
+            <span className="hide-mobile"> — magasins, prix et stocks fictifs, simulés dans le navigateur. Les vraies sources (magasins OpenStreetMap, pages produits, notifications push) nécessitent le serveur.</span>
+            <span className="show-mobile"> · données fictives, sans serveur</span>
+          </div>
+        ) : demoMode && (
           <div className="demo-banner">
             <strong>MODE DÉMO</strong> <span className="hide-mobile">— les éléments marqués <span className="demo-badge">DÉMO</span> sont fictifs (magasins, prix et stocks inventés). Désactivez-le dans
             Paramètres.</span><span className="show-mobile"> · données fictives, à désactiver dans Réglages</span>

@@ -4,7 +4,18 @@ export class ApiError extends Error {
   }
 }
 
+/** Aperçu sans serveur (build `npm run build:preview`) : l'API est simulée dans le navigateur. */
+export const IS_PREVIEW = import.meta.env.VITE_PREVIEW === '1';
+
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+  if (IS_PREVIEW) {
+    const { mockRequest, MockError } = await import('../preview/mock');
+    try {
+      return (await mockRequest(method, url, body)) as T;
+    } catch (e) {
+      throw new ApiError((e as Error).message, e instanceof MockError ? e.status : 500);
+    }
+  }
   const res = await fetch(url, {
     method,
     headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,

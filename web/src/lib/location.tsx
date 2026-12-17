@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, qs } from './api';
+import { api, qs, IS_PREVIEW } from './api';
 
 export interface Position {
   lat: number;
@@ -33,14 +33,22 @@ function load<T>(key: string, def: T): T {
   }
 }
 
+function store(key: string, v: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(v));
+  } catch {
+    /* stockage indisponible (navigation privée, cadre isolé) */
+  }
+}
+
 export function LocationProvider({ children }: { children: ReactNode }) {
   const [position, setPosition] = useState<Position>(() => load('psf.position', DEFAULT));
   const [radiusKm, setRadius] = useState<number>(() => load('psf.radius', 20));
   const [status, setStatus] = useState<GeoStatus>('idle');
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => localStorage.setItem('psf.position', JSON.stringify(position)), [position]);
-  useEffect(() => localStorage.setItem('psf.radius', JSON.stringify(radiusKm)), [radiusKm]);
+  useEffect(() => store('psf.position', position), [position]);
+  useEffect(() => store('psf.radius', radiusKm), [radiusKm]);
 
   const resolveLabel = useCallback(async (lat: number, lon: number, fallback: string) => {
     try {
@@ -70,7 +78,11 @@ export function LocationProvider({ children }: { children: ReactNode }) {
       (err) => {
         if (err.code === err.PERMISSION_DENIED) {
           setStatus('denied');
-          setError('Accès à la localisation refusé. Autorisez-le dans les réglages du navigateur, ou choisissez une ville.');
+          setError(
+            IS_PREVIEW
+              ? "La localisation n'est pas disponible dans l'aperçu : choisissez une ville (ex. Lyon, Lille, Bordeaux)."
+              : 'Accès à la localisation refusé. Autorisez-le dans les réglages du navigateur, ou choisissez une ville.',
+          );
         } else {
           setStatus('error');
           setError('Impossible de vous localiser pour le moment. Choisissez une ville ou réessayez.');
@@ -82,8 +94,8 @@ export function LocationProvider({ children }: { children: ReactNode }) {
 
   // Première visite : on demande la localisation automatiquement.
   useEffect(() => {
-    if (position.source === 'default' && !localStorage.getItem('psf.askedGeo')) {
-      localStorage.setItem('psf.askedGeo', '1');
+    if (!IS_PREVIEW && position.source === 'default' && !load('psf.askedGeo', false)) {
+      store('psf.askedGeo', true);
       locate();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -92,6 +104,8 @@ export function LocationProvider({ children }: { children: ReactNode }) {
   const setManual = useCallback(
     (lat: number, lon: number, label?: string) => {
       setPosition({ lat, lon, label: label ?? 'Zone choisie sur la carte', source: 'manual' });
+      setError(null);
+      setStatus('idle');
       if (!label) resolveLabel(lat, lon, 'Zone choisie sur la carte');
     },
     [resolveLabel],
