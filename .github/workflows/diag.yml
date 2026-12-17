@@ -1,0 +1,18 @@
+name: diagnostic-temporaire
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Poképédia
+        run: |
+          UA="PokemonStockFinder/0.1 (+https://github.com/${{ github.repository }})"
+          API="https://www.pokepedia.fr/api.php?format=json&formatversion=2"
+          q() { echo "=== $1"; curl -s -A "$UA" "$API&$2" | head -c 3000; echo; sleep 2; }
+          q "bundle search" "action=query&generator=search&gsrnamespace=0&gsrlimit=8&gsrsearch=Bundle%20M%C3%A9ga-%C3%89volution%20R%C3%A8gne%20Delta&prop=pageimages&piprop=original"
+          for p in Bundle Display Booster "Coffret Ultra" "Coffret Collection" Collection "Coffret classeur" "Pack" "Boîte"; do
+            q "prefix $p" "action=query&list=prefixsearch&pslimit=60&pssearch=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1]))" "$p")"
+          done
+          q "search Règne Delta" "action=query&list=search&srlimit=20&srsearch=R%C3%A8gne%20Delta"
