@@ -95,7 +95,32 @@ function Legend() {
   );
 }
 
-function StoreList({ stores, loading, onPick }: { stores: Store[]; loading: boolean; onPick: (s: Store) => void }) {
+function StoreList({
+  stores,
+  loading,
+  onPick,
+  hiddenByStock = 0,
+  onShowAll,
+}: {
+  stores: Store[];
+  loading: boolean;
+  onPick: (s: Store) => void;
+  /** Magasins masqués par le filtre « Avec stock ». */
+  hiddenByStock?: number;
+  onShowAll?: () => void;
+}) {
+  if (!loading && stores.length === 0 && hiddenByStock > 0)
+    return (
+      <Empty title="Aucun stock connu pour l'instant" icon="⚪">
+        Il y a bien {hiddenByStock} magasin{hiddenByStock > 1 ? 's' : ''} dans ce rayon, mais le filtre « Avec stock » ne montre que ceux où un stock a été signalé, et
+        personne n'en a encore signalé ici. Les enseignes ne publient pas leurs stocks magasin : touchez un magasin puis « Vérifier sur le site ».
+        <div style={{ marginTop: '0.8rem' }}>
+          <button className="btn btn-primary" onClick={onShowAll}>
+            Voir les {hiddenByStock} magasins
+          </button>
+        </div>
+      </Empty>
+    );
   if (!loading && stores.length === 0)
     return (
       <Empty title="Aucun magasin trouvé" icon="🏪">
@@ -229,6 +254,7 @@ export default function MapPage() {
   useEffect(() => setMapCenter(null), [position.lat, position.lon]);
   const movedAway = mapCenter && distanceKm(mapCenter, position) > Math.max(1, radiusKm * 0.25);
   const withStockCount = (data?.stores ?? []).filter((s) => s.stock && (s.stock.inStock || s.stock.limited)).length;
+  const hiddenByStock = onlyWithStock ? (data?.stores.length ?? 0) - stores.length : 0;
 
   const toggleRetailer = (id: string) => {
     const next = selectedRetailers.includes(id) ? selectedRetailers.filter((x) => x !== id) : [...selectedRetailers, id];
@@ -363,14 +389,14 @@ export default function MapPage() {
             ) : (
               <div className="sheet-title column">
                 <strong>
-                  {loading ? 'Recherche des magasins…' : `${stores.length} magasin${stores.length > 1 ? 's' : ''} dans ${radiusKm} km`}
+                  {loading ? 'Recherche des magasins…' : onlyWithStock ? `${stores.length} magasin${stores.length > 1 ? 's' : ''} avec stock sur ${data?.stores.length ?? 0}` : `${stores.length} magasin${stores.length > 1 ? 's' : ''} dans ${radiusKm} km`}
                 </strong>
                 <Legend />
               </div>
             )
           }
         >
-          {selected ? detail : <StoreList stores={stores} loading={loading} onPick={(s) => pickStore(s)} />}
+          {selected ? detail : <StoreList stores={stores} loading={loading} onPick={(s) => pickStore(s)} hiddenByStock={hiddenByStock} onShowAll={() => setOnlyWithStock(false)} />}
         </BottomSheet>
         {reportModal}
       </div>
@@ -418,7 +444,7 @@ export default function MapPage() {
               <h2 className="section-title">
                 {stores.length} magasin{stores.length > 1 ? 's' : ''} dans {radiusKm} km
               </h2>
-              <StoreList stores={stores} loading={loading} onPick={(s) => pickStore(s)} />
+              <StoreList stores={stores} loading={loading} onPick={(s) => pickStore(s)} hiddenByStock={hiddenByStock} onShowAll={() => setOnlyWithStock(false)} />
             </>
           )}
         </aside>
