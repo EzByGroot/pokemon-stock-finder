@@ -194,7 +194,7 @@ export default function Settings() {
         <p className="muted small">
           Pokémon Stock Finder n'invente jamais de stock : une disponibilité n'est affichée que si elle provient d'une source identifiée (page produit de l'enseigne, signalement daté). Sinon, le
           statut est « Stock inconnu ». Application non officielle, sans lien avec Nintendo, The Pokémon Company, Creatures, GAME FREAK ou les enseignes citées. Données cartographiques ©
-          contributeurs OpenStreetMap (ODbL), fond de carte © CARTO, extensions © TCGdex.
+          contributeurs OpenStreetMap (ODbL), fond de carte © OpenStreetMap, extensions © TCGdex.
         </p>
       </section>
     </div>

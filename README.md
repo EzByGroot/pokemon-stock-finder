@@ -136,7 +136,7 @@ pokemon-stock-finder/
 | Magasins | **OpenStreetMap / Overpass** | Données ouvertes et gratuites, couvrant toutes les enseignes et les indépendants. |
 | Stock en ligne | **Données structurées schema.org** | Standard publié par les marchands, plus stable qu'un scraping HTML. |
 | Cache et politesse | Cache SQLite, robots.txt, 10 s par domaine, file d'attente par domaine | Ne pas surcharger les sites. |
-| Carte | **Leaflet** + react-leaflet, fond CARTO sombre | Libre, léger, rendu canvas pour des milliers de points. |
+| Carte | **Leaflet** + react-leaflet, fond OpenStreetMap assombri | Libre, léger, rendu canvas pour des milliers de points. |
 | Frontend | **React 18 + Vite + TypeScript**, CSS sur mesure | Rapide, responsive, thème sombre aux couleurs Pokémon (jaune, rouge, bleu). |
 | Notifications | **Web Push (VAPID)** + service worker | Standard, gratuit, sans service tiers. Clés générées au premier lancement. |
 | Tests | **Vitest** + faux réseau | Les connecteurs sont testés sur des pages types, sans dépendre d'Internet. |
@@ -186,4 +186,4 @@ Un `storeStockConnector` est automatiquement exécuté par le planificateur pour
 - Application mono-utilisateur, sans authentification : à héberger pour soi, ou derrière une protection d'accès.
 
 ---
-Application non officielle, sans lien avec Nintendo, The Pokémon Company, Creatures, GAME FREAK ou les enseignes citées. Données © contributeurs OpenStreetMap (ODbL), fond de carte © CARTO, extensions © TCGdex.
+Application non officielle, sans lien avec Nintendo, The Pokémon Company, Creatures, GAME FREAK ou les enseignes citées. Données © contributeurs OpenStreetMap (ODbL), fond de carte © OpenStreetMap, extensions © TCGdex.

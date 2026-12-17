@@ -1,3 +1,4 @@
+import L from 'leaflet';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { MapContainer, TileLayer, CircleMarker, Circle, Tooltip, useMap, useMapEvents } from 'react-leaflet';
@@ -26,11 +27,25 @@ function zoomForRadius(km: number) {
   return km <= 5 ? 13 : km <= 10 ? 12 : km <= 20 ? 11 : km <= 50 ? 10 : km <= 100 ? 9 : 8;
 }
 
-function Recenter({ lat, lon, radiusKm }: { lat: number; lon: number; radiusKm: number }) {
+/** Cadre la carte sur le cercle de recherche, quelle que soit la taille de l'écran. */
+function Recenter({ lat, lon, radiusKm, bottomPad = 0 }: { lat: number; lon: number; radiusKm: number; bottomPad?: number }) {
   const map = useMap();
   useEffect(() => {
-    map.flyTo([lat, lon], zoomForRadius(radiusKm), { duration: 0.6 });
+    map.invalidateSize();
+    map.fitBounds(L.latLng(lat, lon).toBounds(radiusKm * 2000), { paddingTopLeft: [12, 12], paddingBottomRight: [12, 12 + bottomPad], animate: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lat, lon, radiusKm, map]);
+  return null;
+}
+
+/** Recalcule la taille de la carte quand son cadre change (panneau, rotation, barre d'adresse mobile). */
+function KeepSized() {
+  const map = useMap();
+  useEffect(() => {
+    const ro = new ResizeObserver(() => map.invalidateSize());
+    ro.observe(map.getContainer());
+    return () => ro.disconnect();
+  }, [map]);
   return null;
 }
 
@@ -47,9 +62,10 @@ function FlyTo({ target, offsetY = 0 }: { target: { lat: number; lon: number; n:
   return null;
 }
 
+/** Signale uniquement les déplacements faits par l'utilisateur (glisser la carte), pas les recadrages automatiques. */
 function CenterWatcher({ onMove }: { onMove: (lat: number, lon: number) => void }) {
   useMapEvents({
-    moveend: (e) => {
+    dragend: (e) => {
       const c = e.target.getCenter();
       onMove(c.lat, c.lng);
     },
@@ -203,7 +219,9 @@ export default function MapPage() {
   );
 
   const stores = (data?.stores ?? []).filter((s) => !onlyWithStock || (s.stock && (s.stock.inStock || s.stock.limited)));
-  const movedAway = mapCenter && distanceKm(mapCenter, position) > Math.max(1, radiusKm * 0.15);
+  // Nouvelle position (GPS, ville, « rechercher ici ») : on oublie le déplacement manuel.
+  useEffect(() => setMapCenter(null), [position.lat, position.lon]);
+  const movedAway = mapCenter && distanceKm(mapCenter, position) > Math.max(1, radiusKm * 0.25);
   const withStockCount = (data?.stores ?? []).filter((s) => s.stock && (s.stock.inStock || s.stock.limited)).length;
 
   const toggleRetailer = (id: string) => {
@@ -226,13 +244,15 @@ export default function MapPage() {
 
   const map = (
     <MapContainer center={[position.lat, position.lon]} zoom={zoomForRadius(radiusKm)} preferCanvas zoomControl={!isMobile} className="map">
+      {/* Fond de carte OpenStreetMap (gratuit, sans clé), assombri en CSS pour le thème sombre. */}
       <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
-        url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-        subdomains="abcd"
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+        className="tiles-dark"
         maxZoom={19}
       />
-      <Recenter lat={position.lat} lon={position.lon} radiusKm={radiusKm} />
+      <KeepSized />
+      <Recenter lat={position.lat} lon={position.lon} radiusKm={radiusKm} bottomPad={isMobile ? Math.round(window.innerHeight * 0.18) : 0} />
       <FlyTo target={flyTarget} offsetY={isMobile ? Math.round(window.innerHeight * 0.2) : 0} />
       <CenterWatcher onMove={(lat, lon) => setMapCenter({ lat, lon })} />
       <Circle center={[position.lat, position.lon]} radius={radiusKm * 1000} pathOptions={{ color: '#ffcb05', weight: 1.5, fillOpacity: 0.04, dashArray: '6 6' }} />
