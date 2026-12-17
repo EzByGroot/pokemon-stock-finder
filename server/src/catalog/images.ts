@@ -22,11 +22,15 @@ interface ManifestEntry {
   file?: string;
   source?: string;
   missingSince?: string;
+  v?: number;
 }
 type Manifest = Record<string, ManifestEntry>;
 
 const POKEPEDIA_API = 'https://www.pokepedia.fr/api.php';
 const RETRY_MISSING_MS = 24 * 3600_000;
+/** À incrémenter quand la recherche change : les produits « sans photo » sont alors recherchés à nouveau. */
+const RESOLVER_VERSION = 2;
+const THUMB = 800; // largeur des miniatures (les originaux dépassent parfois 8 Mo)
 
 const norm = (s: string) =>
   s
@@ -60,36 +64,56 @@ export function titleMatches(title: string, category: string, setName: string | 
   if (variant && !t.includes(norm(variant))) return false;
   // Un « display » ne doit pas tomber sur la page d'un booster seul, et inversement.
   if (category === 'booster' && /\b(display|bundle|coffret)\b/.test(t)) return false;
+  // Pas de dos de boîte ni d'image de détail.
+  if (/\b(verso|dos|contenu|promo)\b/.test(t)) return false;
   return true;
 }
 
-function searchQuery(name: string, category: string) {
-  // Poképédia nomme les produits « Coffret Dresseur d'élite <Extension> », « Bundle <Extension> »…
-  return name
+/** Requêtes de recherche Poképédia, de la plus précise à la plus large. */
+export function searchQueries(name: string, category: string, setName: string | null): string[] {
+  const base = name
     .replace(/Écarlate et Violet\s*[–-]\s*/g, 'Écarlate et Violet ')
     .replace(/Méga-Évolution\s*[–-]\s*/g, 'Méga-Évolution ')
-    .replace(/\b6 boosters\b/g, '')
-    .replace(/\b36 boosters\b/g, category === 'display' ? 'boosters' : '')
+    .replace(/\b(6|36) boosters\b/g, '')
     .replace(/[()]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+  // Noms utilisés par Poképédia pour certains produits.
+  const alias = base
+    .replace(/^Coffret Classeur/i, 'Collection classeur')
+    .replace(/^Coffret Ultra[ -]Premium/i, 'Collection Ultra-Premium')
+    .replace(/^Coffret Collection/i, 'Collection');
+  const keyword: Record<string, string> = { etb: "Coffret Dresseur d'élite", booster: 'Booster', bundle: 'Bundle', display: 'Display', upc: 'Ultra-Premium', premium: 'Premium', collection: 'Collection' };
+  const short = setName && keyword[category] ? `${keyword[category]} ${setName}` : null;
+  return [...new Set([base, alias, short].filter((q): q is string => !!q))];
 }
 
 async function pokepediaSearch(http: PoliteHttp, query: string): Promise<{ title: string; image: string }[]> {
-  const url = `${POKEPEDIA_API}?action=query&format=json&formatversion=2&generator=search&gsrnamespace=0&gsrlimit=8&gsrsearch=${encodeURIComponent(query)}&prop=pageimages&piprop=original`;
+  const url = `${POKEPEDIA_API}?action=query&format=json&formatversion=2&generator=search&gsrnamespace=0&gsrlimit=8&gsrsearch=${encodeURIComponent(query)}&prop=pageimages&piprop=thumbnail&pithumbsize=${THUMB}`;
   const r = await http.get(url, { ttlMs: 7 * 24 * 3600_000 });
-  const j = JSON.parse(r.body) as { query?: { pages?: { title: string; index: number; original?: { source: string } }[] } };
+  const j = JSON.parse(r.body) as { query?: { pages?: { title: string; index: number; thumbnail?: { source: string } }[] } };
   return (j.query?.pages ?? [])
-    .filter((p) => p.original?.source)
+    .filter((p) => p.thumbnail?.source)
     .sort((a, b) => a.index - b.index)
-    .map((p) => ({ title: p.title, image: p.original!.source }));
+    .map((p) => ({ title: p.title, image: p.thumbnail!.source }));
+}
+
+/** Recherche parmi les fichiers (photos) de Poképédia, ex. « Booster Méga-Évolution Règne Delta Méga-Rayquaza.png ». */
+async function pokepediaFiles(http: PoliteHttp, query: string): Promise<{ title: string; image: string }[]> {
+  const url = `${POKEPEDIA_API}?action=query&format=json&formatversion=2&generator=search&gsrnamespace=6&gsrlimit=20&gsrsearch=${encodeURIComponent(query)}&prop=imageinfo&iiprop=url|mime&iiurlwidth=${THUMB}`;
+  const r = await http.get(url, { ttlMs: 7 * 24 * 3600_000 });
+  const j = JSON.parse(r.body) as { query?: { pages?: { title: string; index: number; imageinfo?: { thumburl?: string; url?: string; mime?: string }[] }[] } };
+  return (j.query?.pages ?? [])
+    .filter((p) => p.imageinfo?.[0] && (p.imageinfo[0].mime ?? '').startsWith('image/'))
+    .sort((a, b) => a.index - b.index)
+    .map((p) => ({ title: p.title.replace(/^(Fichier|File):/, '').replace(/\.[a-z]+$/i, ''), image: p.imageinfo![0].thumburl ?? p.imageinfo![0].url! }));
 }
 
 async function pokepediaPage(http: PoliteHttp, title: string): Promise<string | null> {
-  const url = `${POKEPEDIA_API}?action=query&format=json&formatversion=2&titles=${encodeURIComponent(title)}&prop=pageimages&piprop=original&redirects=1`;
+  const url = `${POKEPEDIA_API}?action=query&format=json&formatversion=2&titles=${encodeURIComponent(title)}&prop=pageimages&piprop=thumbnail&pithumbsize=${THUMB}&redirects=1`;
   const r = await http.get(url, { ttlMs: 7 * 24 * 3600_000 });
-  const j = JSON.parse(r.body) as { query?: { pages?: { original?: { source: string } }[] } };
-  return j.query?.pages?.[0]?.original?.source ?? null;
+  const j = JSON.parse(r.body) as { query?: { pages?: { thumbnail?: { source: string } }[] } };
+  return j.query?.pages?.[0]?.thumbnail?.source ?? null;
 }
 
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
@@ -125,10 +149,16 @@ async function resolveOne(
       log.warn(`Photo ${p.id} : source ${JSON.stringify(src)} en échec (${(e as Error).message})`);
     }
   }
-  const results = await pokepediaSearch(http, searchQuery(p.name, p.category));
-  const hit = results.find((r) => titleMatches(r.title, p.category, p.set_name, p.name));
-  if (hit) return { url: hit.image, source: `Poképédia : ${hit.title}` };
-  log.info(`Photo ${p.id} : rien de sûr sur Poképédia (pages vues : ${results.map((r) => r.title).join(' | ') || 'aucune'})`);
+  const seen: string[] = [];
+  for (const q of searchQueries(p.name, p.category, p.set_name)) {
+    for (const [kind, search] of [['page', pokepediaSearch], ['fichier', pokepediaFiles]] as const) {
+      const results = await search(http, q);
+      seen.push(...results.map((r) => r.title));
+      const hit = results.find((r) => titleMatches(r.title, p.category, p.set_name, p.name));
+      if (hit) return { url: hit.image, source: `Poképédia (${kind}) : ${hit.title}` };
+    }
+  }
+  log.info(`Photo ${p.id} : rien de sûr sur Poképédia (vu : ${[...new Set(seen)].slice(0, 8).join(' | ') || 'aucun résultat'})`);
   return null;
 }
 
@@ -172,11 +202,11 @@ export async function resolveProductImages(db: DB, http: PoliteHttp, overridesFi
       found++;
       continue;
     }
-    if (m?.missingSince && !forced.length && Date.now() - Date.parse(m.missingSince) < RETRY_MISSING_MS) continue;
+    if (m?.missingSince && m.v === RESOLVER_VERSION && !forced.length && Date.now() - Date.parse(m.missingSince) < RETRY_MISSING_MS) continue;
     try {
       const hit = await resolveOne(http, p, forced);
       if (!hit) {
-        manifest[p.id] = { missingSince: new Date().toISOString() };
+        manifest[p.id] = { missingSince: new Date().toISOString(), v: RESOLVER_VERSION };
         continue;
       }
       const file = await download(http, hit.url, dir, p.id);
@@ -187,7 +217,7 @@ export async function resolveProductImages(db: DB, http: PoliteHttp, overridesFi
       log.info(`Photo ${p.id} : ${hit.source}`);
     } catch (e) {
       log.warn(`Photo ${p.id} : échec (${(e as Error).message})`);
-      manifest[p.id] = { missingSince: new Date().toISOString() };
+      manifest[p.id] = { missingSince: new Date().toISOString(), v: RESOLVER_VERSION };
     }
   }
   fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 1));

@@ -27,10 +27,20 @@ describe('photos produits', () => {
       const u = String(url);
       if (u.endsWith('/robots.txt')) return new Response('', { status: 404 });
       if (u.includes('api.php')) {
-        const q = decodeURIComponent(new URL(u).searchParams.get('gsrsearch') ?? '');
+        const sp = new URL(u).searchParams;
+        const q = sp.get('gsrsearch') ?? '';
+        if (sp.get('gsrnamespace') === '6') {
+          const pages = q.startsWith('Booster') && q.includes('Règne Delta')
+            ? [
+                { title: 'Fichier:Booster Méga-Évolution Règne Delta Verso.png', index: 1, imageinfo: [{ thumburl: 'https://www.pokepedia.fr/images/thumb/verso.png', mime: 'image/png' }] },
+                { title: 'Fichier:Booster Méga-Évolution Règne Delta Méga-Rayquaza.png', index: 2, imageinfo: [{ thumburl: 'https://www.pokepedia.fr/images/thumb/booster-rd.png', mime: 'image/png' }] },
+              ]
+            : [];
+          return new Response(JSON.stringify({ query: { pages } }), { headers: { 'content-type': 'application/json' } });
+        }
         const pages = q.includes('Règne Delta') && q.startsWith("Coffret Dresseur d'Élite")
-          ? [{ title: "Coffret Dresseur d'élite Méga-Évolution Règne Delta", index: 1, original: { source: 'https://www.pokepedia.fr/images/etb-rd.png' } }]
-          : [{ title: 'Méga-Évolution Règne Delta', index: 1, original: { source: 'https://www.pokepedia.fr/images/logo.png' } }];
+          ? [{ title: "Coffret Dresseur d'élite Méga-Évolution Règne Delta", index: 1, thumbnail: { source: 'https://www.pokepedia.fr/images/thumb/etb-rd.png' } }]
+          : [{ title: 'Méga-Évolution Règne Delta', index: 1, thumbnail: { source: 'https://www.pokepedia.fr/images/logo.png' } }];
         return new Response(JSON.stringify({ query: { pages } }), { headers: { 'content-type': 'application/json' } });
       }
       if (u.endsWith('.png')) return new Response(png, { headers: { 'content-type': 'image/png' } });
@@ -42,9 +52,12 @@ describe('photos produits', () => {
     const etb = db.prepare("SELECT image_url FROM products WHERE id = 'coffret-dresseur-d-elite-mega-evolution-regne-delta'").get() as { image_url: string };
     expect(etb.image_url).toBe('products/coffret-dresseur-d-elite-mega-evolution-regne-delta.png');
     expect(fs.readFileSync(path.join(out, 'products', 'coffret-dresseur-d-elite-mega-evolution-regne-delta.png'))).toEqual(png);
-    // Le booster ne doit pas récupérer le logo de l'extension.
-    const booster = db.prepare("SELECT image_url FROM products WHERE id = 'booster-mega-evolution-regne-delta'").get() as { image_url: string };
-    expect(booster.image_url).not.toContain('products/');
+    // Le booster prend la photo du fichier « Booster … », jamais le verso ni le logo de l'extension.
+    const manifest = JSON.parse(fs.readFileSync(path.join(out, 'products', 'index.json'), 'utf8'));
+    expect(manifest['booster-mega-evolution-regne-delta'].source).toContain('Méga-Rayquaza');
+    // Le display n'a pas de photo sûre : il garde le logo.
+    const display = db.prepare("SELECT image_url FROM products WHERE id = 'display-36-boosters-mega-evolution-regne-delta'").get() as { image_url: string };
+    expect(display.image_url).not.toContain('products/');
 
     // Deuxième passage : photo réutilisée, produits sans photo pas redemandés avant 24 h.
     const db2 = openDb(':memory:');
