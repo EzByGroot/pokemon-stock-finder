@@ -1,7 +1,8 @@
 /**
  * VERSION AUTONOME (GitHub Pages, gratuite, sans serveur permanent).
  * L'API est exécutée dans le navigateur avec de VRAIES sources :
- *  - magasins : OpenStreetMap (Overpass), interrogé directement par le navigateur ;
+ *  - magasins : OpenStreetMap, pré-calculé chaque jour pour la France (stores/*.json),
+ *    et interrogé directement (Overpass) ailleurs ;
  *  - villes : Nominatim (OpenStreetMap) ;
  *  - stock en ligne + prix : stock.json, généré toutes les 30 min par GitHub Actions
  *    à partir des pages produits listées dans data/links.json ;
@@ -132,6 +133,72 @@ function saveStoreCache() {
   }
 }
 
+/*
+ * Magasins pré-calculés : GitHub Actions récupère chaque jour les magasins de toute la France
+ * et les publie avec le site (stores/<lat>_<lon>.json, un fichier par carré de 1°).
+ * Le téléphone les charge en une fraction de seconde, sans dépendre des serveurs Overpass.
+ * Overpass n'est interrogé directement que hors des zones couvertes (étranger, données absentes).
+ */
+type StoreRow = [string, string, string, string | null, string | null, string | null, number, number, string | null, string | null, string | null];
+type StaticIndex = { zones: Record<string, { box: [number, number, number, number]; at: string }>; blocks: string[] };
+let staticIndex: StaticIndex | null = null;
+let staticIndexAt = 0;
+const staticStores = new Map<string, CachedStore>();
+const staticBlocks = new Map<string, Promise<boolean>>();
+const blockOfTile = (t: string) => {
+  const [la, lo] = t.split(':').map(Number);
+  return `${Math.floor(la)}_${Math.floor(lo)}`;
+};
+
+async function loadStaticIndex(): Promise<StaticIndex | null> {
+  if (staticIndex && Date.now() - staticIndexAt < 30 * 60_000) return staticIndex;
+  try {
+    const r = await fetch(`${import.meta.env.BASE_URL}stores/index.json?t=${Math.floor(Date.now() / 1_800_000)}`, { signal: timeoutSignal(8_000) });
+    if (r.ok) {
+      staticIndex = (await r.json()) as StaticIndex;
+      staticIndexAt = Date.now();
+    }
+  } catch {
+    /* site injoignable : on garde la version précédente, sinon Overpass */
+  }
+  return staticIndex;
+}
+
+function zoneOf(idx: StaticIndex, block: string) {
+  const [la, lo] = block.split('_').map(Number);
+  return Object.values(idx.zones).find((z) => la >= z.box[0] && la < z.box[2] && lo >= z.box[1] && lo < z.box[3]);
+}
+
+function loadStaticBlock(idx: StaticIndex, key: string): Promise<boolean> {
+  const known = staticBlocks.get(key);
+  if (known) return known;
+  const p = (async () => {
+    if (!idx.blocks.includes(key)) return true; // carré couvert mais sans magasin (mer, montagne…)
+    try {
+      const r = await fetch(`${import.meta.env.BASE_URL}stores/${key}.json?v=${encodeURIComponent(zoneOf(idx, key)?.at ?? '')}`, { signal: timeoutSignal(15_000) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      for (const [id, retailerId, name, address, postcode, city, lat, lon, website, phone, openingHours] of (await r.json()) as StoreRow[]) {
+        staticStores.set(id, { id, retailerId, name, address, postcode, city, lat, lon, website, phone, openingHours });
+      }
+      return true;
+    } catch {
+      staticBlocks.delete(key); // nouvel essai au prochain affichage
+      return false;
+    }
+  })();
+  staticBlocks.set(key, p);
+  return p;
+}
+
+const getStore = (id: string): CachedStore | undefined => staticStores.get(id) ?? storeCache.stores[id];
+
+/** Garde un magasin dans le stockage du téléphone (magasin consulté ou signalé). */
+function keepStore(s: CachedStore) {
+  if (storeCache.stores[s.id]) return;
+  storeCache.stores[s.id] = s;
+  saveStoreCache();
+}
+
 async function overpass(query: string): Promise<{ elements: never[] }> {
   let last: Error | null = null;
   for (const url of OVERPASS) {
@@ -223,7 +290,17 @@ type CoverageResult = { status: 'ok' | 'refreshed' | 'error' | 'loading'; messag
 
 async function ensureCoverage(lat: number, lon: number, radius: number): Promise<CoverageResult> {
   const fresh = (t: string) => storeCache.tiles[t] && Date.now() - storeCache.tiles[t] <= TILE_TTL;
-  const missing = tilesForBBox(bboxAround(lat, lon, radius)).filter((t) => !fresh(t));
+  const all = tilesForBBox(bboxAround(lat, lon, radius));
+  // 1. Fichiers pré-calculés du site (France) : rapides et fiables.
+  const covered = new Set<string>();
+  const idx = await loadStaticIndex();
+  if (idx) {
+    const keys = [...new Set(all.map(blockOfTile))].filter((k) => zoneOf(idx, k));
+    const ok = await Promise.all(keys.map((k) => loadStaticBlock(idx, k)));
+    keys.forEach((k, i) => ok[i] && covered.add(k));
+  }
+  // 2. Le reste (hors France, ou fichiers momentanément injoignables) : Overpass.
+  const missing = all.filter((t) => !covered.has(blockOfTile(t)) && !fresh(t));
   if (!missing.length) {
     retries = 0;
     return { status: 'ok' };
@@ -268,7 +345,9 @@ async function ensureCoverage(lat: number, lon: number, radius: number): Promise
 }
 
 function storesIn(lat: number, lon: number, radius: number, rets: string[] = []) {
-  return Object.values(storeCache.stores)
+  const merged = new Map<string, CachedStore>(Object.entries(storeCache.stores));
+  for (const [id, s] of staticStores) merged.set(id, s);
+  return [...merged.values()]
     .filter((s) => !rets.length || rets.includes(s.retailerId))
     .map((s) => ({ s, d: haversineKm(lat, lon, s.lat, s.lon) }))
     .filter((x) => x.d <= radius)
@@ -303,7 +382,7 @@ const productById = (id: string) => snap.products.find((p) => p.id === id);
 
 function allItems(c?: { lat: number; lon: number }): StockItem[] {
   const store: StockItem[] = S.reports.flatMap((o) => {
-    const st = storeCache.stores[o.storeId];
+    const st = getStore(o.storeId);
     const p = productById(o.productId);
     if (!st || !p) return [];
     const r = rById(o.retailerId);
@@ -485,8 +564,10 @@ export async function localRequest(method: string, url: string, body?: any): Pro
     }
   } else if (m(/^\/api\/stores\/(.+)$/)) {
     const id = decodeURIComponent(m(/^\/api\/stores\/(.+)$/)![1]);
-    const s = storeCache.stores[id];
+    if (!getStore(id)) await Promise.all(staticBlocks.values()); // chargement en cours
+    const s = getStore(id);
     if (!s) throw new LocalError('Magasin introuvable', 404);
+    keepStore(s); // fiche consultée : disponible même après rechargement de la page
     p.set('sort', 'availability');
     res = { store: serStore(s), items: query(p, { storeId: id }) };
   } else if (path === '/api/stock') {
@@ -518,8 +599,9 @@ export async function localRequest(method: string, url: string, body?: any): Pro
   } else if (path === '/api/products' || path.startsWith('/api/links')) {
     throw new LocalError('Dans la version gratuite, les pages produits se gèrent dans le fichier data/links.json du dépôt GitHub (voir « Surveiller une page produit »).');
   } else if (path === '/api/reports') {
-    const st = storeCache.stores[body.storeId];
+    const st = getStore(body.storeId);
     if (!st) throw new LocalError('Magasin introuvable', 404);
+    keepStore(st);
     const prev = S.reports.find((o) => o.productId === body.productId && o.storeId === body.storeId);
     const o: Obs = { productId: body.productId, retailerId: st.retailerId, storeId: st.id, status: body.status, price: body.price ?? null, note: body.note ?? null, checkedAt: new Date().toISOString() };
     S.reports = S.reports.filter((x) => x !== prev);
@@ -547,7 +629,7 @@ export async function localRequest(method: string, url: string, body?: any): Pro
     if (method === 'DELETE') S.notifs = [];
     res = {
       unread: S.notifs.filter((n) => !n.readAt).length,
-      items: S.notifs.map((n) => ({ ...n, productImage: productById(n.productId)?.imageUrl ?? null, retailerName: rById(n.retailerId)?.name ?? n.retailerId, storeName: n.storeId ? storeCache.stores[n.storeId]?.name ?? null : null, isDemo: false })),
+      items: S.notifs.map((n) => ({ ...n, productImage: productById(n.productId)?.imageUrl ?? null, retailerName: rById(n.retailerId)?.name ?? n.retailerId, storeName: n.storeId ? getStore(n.storeId)?.name ?? null : null, isDemo: false })),
     };
   } else if (path === '/api/notifications/read') {
     S.notifs = S.notifs.map((n) => ({ ...n, readAt: n.readAt ?? new Date().toISOString() }));
@@ -558,7 +640,7 @@ export async function localRequest(method: string, url: string, body?: any): Pro
       runs: snap.generatedAt ? [{ id: 1, connector_id: 'product-page (GitHub Actions)', started_at: snap.generatedAt, ok: 1, checked: snap.links.length, errors: snap.links.filter((l) => l.lastError).length, message: null }] : [],
       stats: {
         links: { n: snap.links.length, enabled: snap.links.length, errors: snap.links.filter((l) => l.lastError).length },
-        stores: { n: Object.keys(storeCache.stores).length },
+        stores: { n: new Set([...Object.keys(storeCache.stores), ...staticStores.keys()]).size },
         reports: { n: S.reports.length },
         tcgdexLastSync: null,
       },

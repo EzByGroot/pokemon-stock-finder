@@ -1,5 +1,6 @@
 # Version gratuite de Pokémon Stock Finder, hébergée sur GitHub Pages.
-# Toutes les 30 minutes : vérifie les pages produits listées dans data/links.json
+# Toutes les 30 minutes : met à jour les magasins de France (une fois par jour et par zone),
+# vérifie les pages produits listées dans data/links.json
 # (prix + disponibilité publiés par les enseignes), génère stock.json, puis publie le site.
 name: Vérifier les stocks et publier
 
@@ -37,6 +38,25 @@ jobs:
           path: web/public/products
           key: product-photos-${{ github.run_id }}
           restore-keys: product-photos-
+      # Magasins de France (OpenStreetMap) : pré-calculés pour que le téléphone n'ait pas
+      # à interroger Overpass lui-même. Chaque zone est rafraîchie au plus une fois par jour.
+      - name: Restaurer les magasins
+        uses: actions/cache/restore@v4
+        with:
+          path: web/public/stores
+          key: osm-stores-${{ github.run_id }}
+          restore-keys: osm-stores-
+      - name: Mettre à jour les magasins (OpenStreetMap)
+        run: npm run export:stores -w server
+        continue-on-error: true
+        timeout-minutes: 10
+      - name: Enregistrer les magasins
+        uses: actions/cache/save@v4
+        if: always()
+        continue-on-error: true
+        with:
+          path: web/public/stores
+          key: osm-stores-${{ hashFiles('web/public/stores/index.json') }}
       - name: Vérifier les pages produits (data/links.json) et les photos
         run: npm run export:static -w server
         continue-on-error: true

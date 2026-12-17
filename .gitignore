@@ -7,3 +7,4 @@ dist-preview
 dist-standalone
 web/public/stock.json
 web/public/products/
+web/public/stores/

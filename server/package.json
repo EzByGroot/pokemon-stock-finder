@@ -11,7 +11,8 @@
     "demo:load": "tsx src/cli.ts demo:load",
     "demo:clear": "tsx src/cli.ts demo:clear",
     "sync:stores": "tsx src/cli.ts sync:stores",
-    "export:static": "tsx src/cli.ts export:static"
+    "export:static": "tsx src/cli.ts export:static",
+    "export:stores": "tsx src/cli.ts export:stores"
   },
   "dependencies": {
     "@fastify/static": "^8.0.0",
