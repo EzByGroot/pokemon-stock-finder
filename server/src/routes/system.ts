@@ -32,7 +32,7 @@ export function systemRoutes(app: FastifyInstance, ctx: AppContext) {
       latestAvailable: available.sort((a, b) => b.checkedAt.localeCompare(a.checkedAt)).slice(0, 12),
       nearestAvailable: [...available].filter((a) => a.store).sort((a, b) => (a.distanceKm ?? 1e9) - (b.distanceKm ?? 1e9)).slice(0, 8),
       demoMode: getSetting(ctx.db, 'demoMode', false),
-      lastCheckAt: (ctx.db.prepare('SELECT MAX(checked_at) AS t FROM stock_current').get() as { t: string | null }).t,
+      lastCheckAt: items.reduce<string | null>((m, i) => (!m || i.checkedAt > m ? i.checkedAt : m), null),
     };
   });
 

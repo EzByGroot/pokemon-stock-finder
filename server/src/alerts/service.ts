@@ -78,7 +78,7 @@ export function evaluateObservation(db: DB, ev: ObservationEvent) {
       if (distanceKm > rule.max_distance_km) continue;
     } else if (!rule.include_online) continue;
 
-    const where = o.scope === 'store' ? `${store!.name} (${distanceKm!.toFixed(1)} km)` : `${retailerName(o.retailerId)} — en ligne`;
+    const where = o.scope === 'store' ? `${store!.name} (${distanceKm!.toFixed(1).replace('.', ',')} km)` : `${retailerName(o.retailerId)} — en ligne`;
     const statusTxt = o.status === 'limited' ? 'Stock limité' : 'En stock';
     const title = `${o.isDemo ? '[DÉMO] ' : ''}${statusTxt} : ${product?.name ?? o.productId}`;
     const body = `${where}${o.price != null ? ` · ${o.price.toFixed(2).replace('.', ',')} €` : ''}`;
