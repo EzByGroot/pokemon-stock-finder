@@ -21,14 +21,14 @@ export function toOverpassRegex(re: string): string {
     .replace(/"/g, '');
 }
 
-export function buildOverpassQuery(b: BBox): string {
+export function buildOverpassQuery(b: BBox, timeoutSec = 120): string {
   const bbox = `${b.south.toFixed(4)},${b.west.toFixed(4)},${b.north.toFixed(4)},${b.east.toFixed(4)}`;
   const brands = RETAILERS.filter((r) => r.osm).map((r) => toOverpassRegex(r.osm!.brand));
   const names = RETAILERS.filter((r) => r.osm?.name).map((r) => toOverpassRegex(r.osm!.name!));
   const brandRe = `^(${brands.join('|')})`;
   const nameRe = `^(${names.join('|')})`;
   const shopRe = `^(${SPECIALIST_SHOP_TYPES.join('|')})$`;
-  return `[out:json][timeout:120];
+  return `[out:json][timeout:${timeoutSec}];
 (
   nwr["shop"]["brand"~"${brandRe}",i](${bbox});
   nwr["shop"]["name"~"${nameRe}",i](${bbox});

@@ -48,6 +48,13 @@ interface Snapshot {
   links: { id: number; productId: string; retailerId: string; retailerName: string; url: string; enabled: boolean; lastCheckedAt: string | null; lastStatus: StockStatus | null; lastError: string | null; isDemo: boolean }[];
 }
 
+/** AbortSignal.timeout n'existe pas sur les anciens iPhone (iOS < 16). */
+function timeoutSignal(ms: number): AbortSignal {
+  const c = new AbortController();
+  setTimeout(() => c.abort(new DOMException('délai dépassé', 'TimeoutError')), ms);
+  return c.signal;
+}
+
 const KEY = 'psf.local.v1';
 const ls = {
   get<T>(k: string, d: T): T {
@@ -79,7 +86,7 @@ let snapLoadedAt = 0;
 async function loadSnapshot(force = false) {
   if (!force && Date.now() - snapLoadedAt < 5 * 60_000) return snap;
   try {
-    const r = await fetch(`${import.meta.env.BASE_URL}stock.json?t=${Math.floor(Date.now() / 60_000)}`);
+    const r = await fetch(`${import.meta.env.BASE_URL}stock.json?t=${Math.floor(Date.now() / 60_000)}`, { signal: timeoutSignal(10_000) });
     if (r.ok) {
       const s = (await r.json()) as Snapshot;
       if (s.products?.length) snap = s;
@@ -104,13 +111,18 @@ const storeCache: { tiles: Record<string, number>; stores: Record<string, Cached
  * se met à jour au fur et à mesure (événement « psf:stores »).
  */
 const BLOCK_DEG = 1;
-type Block = { key: string; tiles: string[]; dist: number };
-const blockState = new Map<string, Promise<boolean>>(); // bloc en cours
+const REQUEST_TIMEOUT_MS = 40_000; // par serveur Overpass
+const MAX_WAIT_MS = 12_000; // l'écran n'attend jamais plus longtemps : la suite arrive en arrière-plan
+const WORKERS = 2; // Overpass accepte ~2 requêtes simultanées par appareil
+
+type Job = { key: string; tiles: string[]; dist: number; near: boolean; gen: number; done: Promise<boolean>; resolve: (ok: boolean) => void };
+const jobs = new Map<string, Job>(); // en attente ou en cours
+const pending: Job[] = [];
+let active = 0;
 let lastError: string | null = null;
 let retries = 0;
 let lastZone = '';
 let generation = 0; // change à chaque nouvelle zone : les blocs lointains d'une ancienne zone sont abandonnés
-let queue: Promise<unknown> = Promise.resolve();
 
 function saveStoreCache() {
   try {
@@ -124,42 +136,78 @@ async function overpass(query: string): Promise<{ elements: never[] }> {
   let last: Error | null = null;
   for (const url of OVERPASS) {
     try {
-      const r = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: query }), signal: AbortSignal.timeout(100_000) });
+      const r = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: query }), signal: timeoutSignal(REQUEST_TIMEOUT_MS) });
       if (r.ok) return r.json();
-      last = new Error(`HTTP ${r.status}`);
+      last = new Error(r.status === 429 ? 'serveur saturé, HTTP 429' : `HTTP ${r.status}`);
     } catch (e) {
-      last = (e as Error).name === 'TimeoutError' ? new Error('délai dépassé') : (e as Error);
+      last = (e as Error).name === 'TimeoutError' ? new Error('délai dépassé') : new Error('serveur injoignable');
     }
   }
   throw last ?? new Error('Overpass indisponible');
 }
 
-function loadBlock(bl: Block, gen?: number): Promise<boolean> {
-  const running = blockState.get(bl.key);
-  if (running) return running;
-  // Une requête à la fois vers Overpass (limite d'usage des serveurs publics).
-  const p = (queue = queue.then(async () => {
-    if (gen != null && gen !== generation) return false; // zone abandonnée : on ne charge pas
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const json = await overpass(buildOverpassQuery(unionBBox(bl.tiles.map(tileBBox))));
-        for (const st of parseOverpass(json)) storeCache.stores[st.id] = st;
-        for (const t of bl.tiles) storeCache.tiles[t] = Date.now();
-        saveStoreCache();
-        lastError = null;
-        return true;
-      } catch (e) {
-        lastError = (e as Error).message;
-        if (attempt === 0) await new Promise((r) => setTimeout(r, 4000));
-      }
+/** File d'attente : blocs proches de la zone actuelle d'abord, blocs d'anciennes zones abandonnés. */
+function pump() {
+  while (active < WORKERS && pending.length) {
+    pending.sort((x, y) => Number(y.gen === generation) - Number(x.gen === generation) || Number(y.near) - Number(x.near) || x.dist - y.dist);
+    const job = pending.shift()!;
+    if (job.gen !== generation && !job.near) {
+      jobs.delete(job.key);
+      job.resolve(false);
+      continue;
     }
+    active++;
+    void runJob(job).then((ok) => {
+      active--;
+      jobs.delete(job.key);
+      if (ok) {
+        failures.delete(job.key);
+        notifyStores();
+      } else {
+        const f = failures.get(job.key);
+        failures.set(job.key, { at: Date.now(), n: (f?.n ?? 0) + 1 });
+      }
+      pump();
+    });
+  }
+}
+
+async function runJob(job: Job): Promise<boolean> {
+  try {
+    const json = await overpass(buildOverpassQuery(unionBBox(job.tiles.map(tileBBox)), 35));
+    for (const st of parseOverpass(json)) storeCache.stores[st.id] = st;
+    for (const t of job.tiles) storeCache.tiles[t] = Date.now();
+    saveStoreCache();
+    lastError = null;
+    job.resolve(true);
+    return true;
+  } catch (e) {
+    lastError = (e as Error).message;
+    job.resolve(false);
     return false;
-  })).finally(() => {
-    blockState.delete(bl.key);
-    notifyStores();
-  }) as Promise<boolean>;
-  blockState.set(bl.key, p);
-  return p;
+  }
+}
+
+/** Échecs récents par bloc : on attend avant de redemander (30 s, 60 s, 2 min… jusqu'à 10 min). */
+const failures = new Map<string, { at: number; n: number }>();
+
+function loadBlock(key: string, tiles: string[], dist: number, near: boolean): Promise<boolean> {
+  const f = failures.get(key);
+  if (f && Date.now() - f.at < Math.min(30_000 * 2 ** (f.n - 1), 600_000)) return Promise.resolve(false);
+  const existing = jobs.get(key);
+  if (existing) {
+    existing.gen = generation; // toujours utile pour la zone actuelle
+    existing.near ||= near;
+    existing.dist = Math.min(existing.dist, dist);
+    return existing.done;
+  }
+  let resolve!: (ok: boolean) => void;
+  const done = new Promise<boolean>((r) => (resolve = r));
+  const job: Job = { key, tiles, dist, near, gen: generation, done, resolve };
+  jobs.set(key, job);
+  pending.push(job);
+  pump();
+  return done;
 }
 
 let notifyTimer: ReturnType<typeof setTimeout> | null = null;
@@ -171,43 +219,51 @@ function notifyStores() {
   }, 1500);
 }
 
-async function ensureCoverage(lat: number, lon: number, radius: number): Promise<{ status: 'ok' | 'refreshed' | 'error' | 'loading'; message?: string }> {
+type CoverageResult = { status: 'ok' | 'refreshed' | 'error' | 'loading'; message?: string };
+
+async function ensureCoverage(lat: number, lon: number, radius: number): Promise<CoverageResult> {
   const fresh = (t: string) => storeCache.tiles[t] && Date.now() - storeCache.tiles[t] <= TILE_TTL;
   const missing = tilesForBBox(bboxAround(lat, lon, radius)).filter((t) => !fresh(t));
-  if (!missing.length) return { status: 'ok' };
+  if (!missing.length) {
+    retries = 0;
+    return { status: 'ok' };
+  }
+  const zone = `${lat.toFixed(2)}:${lon.toFixed(2)}:${radius}`;
+  if (zone !== lastZone) {
+    lastZone = zone;
+    generation++;
+  }
   const groups = new Map<string, string[]>();
   for (const t of missing) {
     const [tl, tn] = t.split(':').map(Number);
     const key = `${Math.floor(tl / BLOCK_DEG)}:${Math.floor(tn / BLOCK_DEG)}`;
     groups.set(key, [...(groups.get(key) ?? []), t]);
   }
-  const blocks: Block[] = [...groups].map(([key, tiles]) => {
+  const nearLimit = Math.min(radius, 30);
+  const waits: Promise<boolean>[] = [];
+  let far = 0;
+  for (const [key, tiles] of groups) {
     const b = unionBBox(tiles.map(tileBBox));
-    const cLat = Math.min(Math.max(lat, b.south), b.north);
-    const cLon = Math.min(Math.max(lon, b.west), b.east);
-    return { key, tiles, dist: haversineKm(lat, lon, cLat, cLon) };
-  });
-  blocks.sort((a, b) => a.dist - b.dist);
-  // On attend les blocs qui touchent les 30 premiers km ; le reste continue en arrière-plan.
-  const near = blocks.filter((b) => b.dist <= Math.min(radius, 30));
-  const far = blocks.filter((b) => !near.includes(b));
-  const key = `${lat.toFixed(2)}:${lon.toFixed(2)}:${radius}`;
-  if (key !== lastZone) {
-    lastZone = key;
-    generation++;
+    const dist = haversineKm(lat, lon, Math.min(Math.max(lat, b.south), b.north), Math.min(Math.max(lon, b.west), b.east));
+    const near = dist <= nearLimit;
+    const p = loadBlock(key, tiles, dist, near);
+    if (near) waits.push(p);
+    else far++;
   }
-  const gen = generation;
-  const nearOk = await Promise.all(near.map((b) => loadBlock(b)));
-  far.forEach((b) => void loadBlock(b, gen));
-  if (nearOk.includes(false)) {
+  // On attend les blocs proches, mais jamais plus de MAX_WAIT_MS : la page s'affiche
+  // avec ce qui est déjà connu et se met à jour toute seule ensuite.
+  const timeout = new Promise<'timeout'>((r) => setTimeout(() => r('timeout'), MAX_WAIT_MS));
+  const res = await Promise.race([Promise.all(waits), timeout]);
+  if (res === 'timeout') return { status: 'loading', message: 'Recherche des magasins en cours (le serveur OpenStreetMap répond lentement)… la page se mettra à jour automatiquement.' };
+  if (res.includes(false)) {
     if (retries < 6) {
       retries++;
-      setTimeout(() => window.dispatchEvent(new Event('psf:stores')), 20_000 * retries);
+      setTimeout(() => window.dispatchEvent(new Event('psf:stores')), 30_000 * 2 ** (retries - 1) + 1000);
     }
     return { status: 'error', message: `Impossible de récupérer les magasins OpenStreetMap (${lastError ?? 'erreur'}). Nouvel essai automatique dans un instant.` };
   }
   retries = 0;
-  if (far.length) return { status: 'loading', message: `Chargement des magasins plus lointains : ${far.length} zone(s) restante(s)…` };
+  if (far) return { status: 'loading', message: `Chargement des magasins plus lointains : ${far} zone(s) restante(s)…` };
   return { status: 'refreshed' };
 }
 
