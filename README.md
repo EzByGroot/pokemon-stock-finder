@@ -52,7 +52,7 @@ La façon la plus simple d'utiliser l'application sur téléphone, **sans serveu
 | | Version gratuite (GitHub Pages) | Version serveur |
 |---|---|---|
 | Hébergement | GitHub Pages, gratuit, HTTPS | Votre serveur (VPS, Railway…) |
-| Magasins réels (OpenStreetMap) | ✅ interrogés par votre navigateur | ✅ interrogés par le serveur |
+| Magasins réels (OpenStreetMap) | ✅ France : pré-calculés chaque jour par GitHub Actions et publiés avec le site (chargement instantané) ; ailleurs : interrogés par votre navigateur | ✅ interrogés par le serveur |
 | GPS, iPhone et Android | ✅ | ✅ |
 | Stock en ligne + prix (pages produits) | ✅ vérifié toutes les 30 min par GitHub Actions | ✅ vérifié toutes les 30 min |
 | Ajouter une page produit | en modifiant `data/links.json` sur GitHub | depuis l'app |
@@ -63,6 +63,8 @@ La façon la plus simple d'utiliser l'application sur téléphone, **sans serveu
 1. Mettre ce projet dans un dépôt GitHub **public** (Pages et Actions sont gratuits pour les dépôts publics).
 2. Dans le dépôt : *Settings → Pages → Source : GitHub Actions*.
 3. Le workflow `.github/workflows/pages.yml` se lance à chaque modification et toutes les 30 minutes ; l'app est disponible sur `https://<votre-compte>.github.io/<nom-du-dépôt>/`.
+
+**Magasins** : `npm run export:stores -w server` interroge Overpass par carrés de 2° × 2° (France métropolitaine et outre-mer), au plus une fois par jour et par carré, et écrit `web/public/stores/<lat>_<lon>.json` (un fichier par carré de 1°) et `stores/index.json`. Un carré en échec (serveurs Overpass saturés) est réessayé à l'exécution suivante ; en attendant, l'app interroge Overpass elle-même pour cette zone.
 
 **Ajouter une page produit à surveiller** : bouton « Page produit » dans Recherche → il prépare la ligne à ajouter dans `data/links.json`, par exemple :
 
