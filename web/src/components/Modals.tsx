@@ -34,15 +34,31 @@ function ProductPicker({ value, onChange }: { value: string; onChange: (id: stri
 }
 
 /** Signalement de stock constaté en magasin (source « Signalement »). */
-export function ReportModal({ productId, storeId, onClose, onDone }: { productId?: string; storeId?: string; onClose: () => void; onDone: () => void }) {
+export function ReportModal({
+  productId,
+  storeId,
+  fromSite,
+  storeName,
+  onClose,
+  onDone,
+}: {
+  productId?: string;
+  storeId?: string;
+  /** Nom de l'enseigne si le stock a été vu sur son site (bouton « Vérifier sur le site »). */
+  fromSite?: string;
+  storeName?: string;
+  onClose: () => void;
+  onDone: () => void;
+}) {
   const { position } = useLocation2();
   const [pid, setPid] = useState(productId ?? '');
   const [sid, setSid] = useState(storeId ?? '');
   const [stores, setStores] = useState<Store[]>([]);
   const [storeFilter, setStoreFilter] = useState('');
-  const [status, setStatus] = useState<StockStatus>('in_stock');
+  // Après une vérification sur le site, aucun statut n'est présélectionné : pas de « En stock » par erreur.
+  const [status, setStatus] = useState<StockStatus | null>(fromSite ? null : 'in_stock');
   const [price, setPrice] = useState('');
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(fromSite ? `Vu sur le site ${fromSite}` : '');
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -68,10 +84,17 @@ export function ReportModal({ productId, storeId, onClose, onDone }: { productId
   const shownStores = stores.filter((s) => `${s.name} ${s.address ?? ''}`.toLowerCase().includes(storeFilter.toLowerCase())).slice(0, 80);
 
   return (
-    <Modal title="Signaler un stock en magasin" onClose={onClose}>
-      <Notice>
-        Indiquez ce que vous avez <strong>constaté vous-même</strong> (en rayon, par téléphone…). Le signalement est daté et affiché comme tel.
-      </Notice>
+    <Modal title={fromSite ? "Qu'avez-vous vu sur le site ?" : 'Signaler un stock en magasin'} onClose={onClose}>
+      {fromSite ? (
+        <Notice>
+          Indiquez ce que le site <strong>{fromSite}</strong> affiche pour {storeName ? <strong>{storeName}</strong> : 'ce magasin'} (« disponible en magasin », « retrait
+          possible », « indisponible »…). Le signalement est daté et marqué « vu sur le site ». Rien vu de clair ? Choisissez <strong>Inconnu</strong> ou fermez.
+        </Notice>
+      ) : (
+        <Notice>
+          Indiquez ce que vous avez <strong>constaté vous-même</strong> (en rayon, par téléphone…). Le signalement est daté et affiché comme tel.
+        </Notice>
+      )}
       {!productId && <ProductPicker value={pid} onChange={setPid} />}
       {!storeId && (
         <div className="field">
@@ -88,7 +111,7 @@ export function ReportModal({ productId, storeId, onClose, onDone }: { productId
       )}
       <div className="field">
         <label>Disponibilité constatée</label>
-        <div className="seg">
+        <div className="seg wrap">
           {STATUSES.map((s) => (
             <button key={s} type="button" className={status === s ? 'active' : ''} onClick={() => setStatus(s)}>
               <StatusBadge status={s} small />
@@ -96,22 +119,20 @@ export function ReportModal({ productId, storeId, onClose, onDone }: { productId
           ))}
         </div>
       </div>
-      <div className="row">
-        <div className="field">
-          <label>Prix (€)</label>
-          <input inputMode="decimal" placeholder="ex : 54,99" value={price} onChange={(e) => setPrice(e.target.value)} />
-        </div>
-        <div className="field grow">
-          <label>Note (facultatif)</label>
-          <input maxLength={300} placeholder="ex : 3 restants en rayon jouets" value={note} onChange={(e) => setNote(e.target.value)} />
-        </div>
+      <div className="field">
+        <label>Prix (€, facultatif)</label>
+        <input inputMode="decimal" placeholder="ex : 54,99" value={price} onChange={(e) => setPrice(e.target.value)} />
+      </div>
+      <div className="field">
+        <label>Note (facultatif)</label>
+        <input maxLength={300} placeholder="ex : 3 restants en rayon jouets" value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
       {err && <Notice kind="error">{err}</Notice>}
       <div className="modal-actions">
         <button className="btn btn-ghost" onClick={onClose}>
           Annuler
         </button>
-        <button className="btn btn-primary" disabled={!pid || !sid || busy} onClick={submit}>
+        <button className="btn btn-primary" disabled={!pid || !sid || !status || busy} onClick={submit}>
           Enregistrer le signalement
         </button>
       </div>

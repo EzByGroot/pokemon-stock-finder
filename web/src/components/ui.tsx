@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useEffect, useState, type ReactNode } from 'react';
 import { STATUS_META, formatDistance, formatPrice, formatDateTime, timeAgo, sourceLabel } from '../lib/format';
 import type { StockItem, StockStatus } from '../lib/types';
@@ -79,7 +80,8 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [onClose]);
-  return (
+  // Rendue directement dans <body> : une fenêtre ouverte depuis la carte (bloc fixe) passe ainsi devant la barre d'onglets.
+  return createPortal(
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-modal aria-label={title}>
         <div className="modal-head">
@@ -90,7 +92,8 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
         </div>
         <div className="modal-body">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

@@ -7,7 +7,9 @@ import { useAppData } from '../lib/appdata';
 import { DemoBadge, Empty, Notice, OfferRow, ProductImage, Spinner, StatusBadge } from '../components/ui';
 import { AddLinkModal, AlertModal, ReportModal } from '../components/Modals';
 import { RadiusSlider } from '../components/RadiusSlider';
-import type { Product, ProductLink, StockItem, Summary } from '../lib/types';
+import type { Product, ProductLink, StockItem, Store, Summary } from '../lib/types';
+import { ProductVerifyList, VerifyBanner } from '../components/Verify';
+import { useVerify } from '../lib/verify';
 import { formatDateTime, formatPrice, timeAgo } from '../lib/format';
 
 export default function ProductPage() {
@@ -17,6 +19,16 @@ export default function ProductPage() {
   const [modal, setModal] = useState<'alert' | 'link' | 'report' | null>(null);
   const [reportStore, setReportStore] = useState<string | undefined>();
   const [busyLink, setBusyLink] = useState<number | null>(null);
+  const [seenOnSite, setSeenOnSite] = useState<{ retailer: string; storeName: string } | undefined>();
+  const verify = useVerify((p) => {
+    setReportStore(p.storeId);
+    setSeenOnSite({ retailer: p.retailerName, storeName: p.storeName });
+    setModal('report');
+  });
+  const nearby = useAsync(
+    () => api.get<{ stores: Store[] }>(`/api/stores${qs({ lat: position.lat, lon: position.lon, radius: radiusKm })}`),
+    [position.lat, position.lon, radiusKm, version],
+  );
   const { data, loading, error, reload } = useAsync(
     () => api.get<{ product: Product; items: StockItem[]; summary: Summary | null; links: ProductLink[] }>(`/api/products/${encodeURIComponent(id)}${qs({ lat: position.lat, lon: position.lon, radius: radiusKm })}`),
     [id, position.lat, position.lon, radiusKm, version],
@@ -70,7 +82,7 @@ export default function ProductPage() {
             <button className="btn" onClick={() => setModal('link')}>
               + Page produit à surveiller
             </button>
-            <button className="btn btn-ghost" onClick={() => (setReportStore(undefined), setModal('report'))}>
+            <button className="btn btn-ghost" onClick={() => (setReportStore(undefined), setSeenOnSite(undefined), setModal('report'))}>
               + Signaler un stock en magasin
             </button>
           </div>
@@ -84,14 +96,15 @@ export default function ProductPage() {
         {storeItems.length ? (
           <div className="offers">
             {storeItems.map((it, i) => (
-              <OfferRow key={i} item={it} showProduct={false} onReport={(item) => (setReportStore(item.store!.id), setModal('report'))} />
+              <OfferRow key={i} item={it} showProduct={false} onReport={(item) => (setReportStore(item.store!.id), setSeenOnSite(undefined), setModal('report'))} />
             ))}
           </div>
         ) : (
           <Empty title="Stock en magasin inconnu" icon="⚪">
-            Aucune enseigne ne publie le stock de ses magasins pour ce produit dans ce rayon. Les signalements apparaîtront ici.
+            Aucune enseigne ne publie le stock de ses magasins pour ce produit dans ce rayon. Vérifiez-le sur leurs sites ci-dessous : ce que vous indiquez apparaîtra ici.
           </Empty>
         )}
+        {nearby.data && <ProductVerifyList stores={nearby.data.stores} product={product} v={verify} />}
       </section>
 
       <section>
@@ -160,7 +173,7 @@ export default function ProductPage() {
           <span>🔔</span>
           Alerte stock
         </button>
-        <button className="ab-btn" onClick={() => (setReportStore(undefined), setModal('report'))}>
+        <button className="ab-btn" onClick={() => (setReportStore(undefined), setSeenOnSite(undefined), setModal('report'))}>
           <span>＋</span>
           Signaler
         </button>
@@ -172,7 +185,17 @@ export default function ProductPage() {
 
       {modal === 'alert' && <AlertModal productId={product.id} onClose={() => setModal(null)} onDone={bump} />}
       {modal === 'link' && <AddLinkModal productId={product.id} onClose={() => setModal(null)} onDone={() => reload()} />}
-      {modal === 'report' && <ReportModal productId={product.id} storeId={reportStore} onClose={() => setModal(null)} onDone={bump} />}
+      {modal === 'report' && (
+        <ReportModal
+          productId={product.id}
+          storeId={reportStore}
+          fromSite={seenOnSite?.retailer}
+          storeName={seenOnSite?.storeName}
+          onClose={() => setModal(null)}
+          onDone={bump}
+        />
+      )}
+      <VerifyBanner v={verify} />
     </div>
   );
 }

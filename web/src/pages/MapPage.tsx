@@ -11,6 +11,8 @@ import { LocationBar } from '../components/LocationBar';
 import { BottomSheet, type SheetSnap } from '../components/BottomSheet';
 import { DemoBadge, Empty, Notice, OfferRow, Spinner, Toggle } from '../components/ui';
 import { ReportModal } from '../components/Modals';
+import { StoreVerifyCard, VerifyBanner } from '../components/Verify';
+import { useVerify } from '../lib/verify';
 import { IconLocate } from '../components/Icons';
 import { STATUS_COLOR, formatDistance, timeAgo } from '../lib/format';
 import type { Coverage, StockItem, StockStatus, Store } from '../lib/types';
@@ -136,6 +138,7 @@ function StoreDetail({
   loading,
   onBack,
   onReport,
+  verify,
 }: {
   store: Store;
   positionLabel: string;
@@ -143,6 +146,7 @@ function StoreDetail({
   loading: boolean;
   onBack: () => void;
   onReport: (productId?: string) => void;
+  verify: ReturnType<typeof useVerify>;
 }) {
   return (
     <div className="store-detail">
@@ -180,11 +184,12 @@ function StoreDetail({
           + Signaler un stock
         </button>
       </div>
+      <StoreVerifyCard store={store} v={verify} />
       <h3 className="section-title">Stocks connus dans ce magasin</h3>
       {loading && <Spinner />}
       {items && items.length === 0 && (
         <Empty title="Stock inconnu" icon="⚪">
-          Aucune source ne fournit le stock de ce magasin pour l'instant. Si vous y passez ou appelez, signalez ce que vous constatez.
+          Aucune source ne publie le stock de ce magasin. Vérifiez-le sur le site de l'enseigne (ci-dessus), appelez, ou passez-y, puis signalez ce que vous constatez.
         </Empty>
       )}
       <div className="offers">
@@ -206,7 +211,8 @@ export default function MapPage() {
   const [mapCenter, setMapCenter] = useState<{ lat: number; lon: number } | null>(null);
   const [selected, setSelected] = useState<Store | null>(null);
   const [flyTarget, setFlyTarget] = useState<{ lat: number; lon: number; n: number } | null>(null);
-  const [report, setReport] = useState<{ storeId: string; productId?: string } | null>(null);
+  const [report, setReport] = useState<{ storeId: string; productId?: string; fromSite?: string; storeName?: string } | null>(null);
+  const verify = useVerify((p) => setReport({ storeId: p.storeId, productId: p.productId, fromSite: p.retailerName, storeName: p.storeName }));
   const [snap, setSnap] = useState<SheetSnap>('peek');
 
   const { data, loading, error } = useAsync(
@@ -289,10 +295,25 @@ export default function MapPage() {
       loading={storeDetail.loading}
       onBack={() => setSelected(null)}
       onReport={(productId) => setReport({ storeId: selected.id, productId })}
+      verify={verify}
     />
   );
 
-  const reportModal = report && <ReportModal storeId={report.storeId} productId={report.productId} onClose={() => setReport(null)} onDone={bump} />;
+  const reportModal = (
+    <>
+      <VerifyBanner v={verify} />
+      {report && (
+        <ReportModal
+          storeId={report.storeId}
+          productId={report.productId}
+          fromSite={report.fromSite}
+          storeName={report.storeName}
+          onClose={() => setReport(null)}
+          onDone={bump}
+        />
+      )}
+    </>
+  );
 
   if (isMobile) {
     return (
