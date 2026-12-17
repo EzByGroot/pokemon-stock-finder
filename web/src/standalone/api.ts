@@ -23,6 +23,7 @@ export class LocalError extends Error {
 // Serveurs Overpass publics (autorisant les requêtes depuis un navigateur), essayés dans l'ordre.
 const OVERPASS = [
   import.meta.env.VITE_OVERPASS_URL || 'https://overpass-api.de/api/interpreter',
+  'https://overpass.openstreetmap.fr/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
 ];

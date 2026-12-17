@@ -40,7 +40,7 @@ export const REFRESH_MS = 20 * 3600_000; // une zone est redemandée au plus une
 const BUDGET_MS = 8 * 60_000; // temps maximal par exécution : les zones restantes passent à la suivante
 const PAUSE_MS = 5_000; // politesse envers les serveurs Overpass
 const PAUSE_AFTER_ERROR_MS = 20_000; // serveurs saturés : on leur laisse le temps de souffler
-const MIRRORS = [config.overpassUrl, 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+const MIRRORS = [config.overpassUrl, 'https://overpass.openstreetmap.fr/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 
 export interface StoresIndex {
   v: 1;
