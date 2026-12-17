@@ -68,3 +68,16 @@ describe('photos produits', () => {
     expect((db2.prepare("SELECT image_url FROM products WHERE id = 'coffret-dresseur-d-elite-mega-evolution-regne-delta'").get() as { image_url: string }).image_url).toContain('products/');
   });
 });
+
+describe('règles de correspondance resserrées', () => {
+  const sets = ['Méga-Évolution', 'Poings Fluides', 'Méga-Évolution Poings Fluides', '151', 'Règne Delta'];
+  it('refuse une autre extension de la même série', () => {
+    expect(titleMatches('Booster Méga-Évolution Poings Fluides Méga-Lucario Z', 'booster', 'Méga-Évolution', 'Booster Méga-Évolution', sets)).toBe(false);
+    expect(titleMatches('Booster Méga-Évolution Règne Delta Méga-Rayquaza', 'booster', 'Règne Delta', 'Booster Méga-Évolution – Règne Delta', sets)).toBe(true);
+  });
+  it('exige les mots propres au produit (Pokémon mis en avant)', () => {
+    expect(titleMatches('Collection poster Écarlate et Violet 151', 'collection', '151', 'Coffret Collection Électhor-ex – Écarlate et Violet 151', sets)).toBe(false);
+    expect(titleMatches('Collection Électhor-ex Écarlate et Violet 151', 'collection', '151', 'Coffret Collection Électhor-ex – Écarlate et Violet 151', sets)).toBe(true);
+    expect(titleMatches('Collection Ultra-Premium Écarlate et Violet 151 Mew', 'upc', '151', 'Coffret Ultra Premium Mew – Écarlate et Violet 151', sets)).toBe(true);
+  });
+});

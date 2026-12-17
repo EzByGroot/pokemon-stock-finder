@@ -27,9 +27,9 @@ interface ManifestEntry {
 type Manifest = Record<string, ManifestEntry>;
 
 const POKEPEDIA_API = 'https://www.pokepedia.fr/api.php';
-const RETRY_MISSING_MS = 24 * 3600_000;
+const RETRY_MISSING_MS = 7 * 24 * 3600_000; // produits sans photo : nouvelle recherche chaque semaine
 /** À incrémenter quand la recherche change : les produits « sans photo » sont alors recherchés à nouveau. */
-const RESOLVER_VERSION = 2;
+const RESOLVER_VERSION = 3;
 const THUMB = 800; // largeur des miniatures (les originaux dépassent parfois 8 Mo)
 
 const norm = (s: string) =>
@@ -54,8 +54,29 @@ const CATEGORY_WORDS: Record<string, string[][]> = {
   pokebox: [['pokebox'], ['poke', 'box']],
 };
 
-export function titleMatches(title: string, category: string, setName: string | null, productName: string): boolean {
+const SERIES = new Set(['mega evolution', 'ecarlate et violet', 'epee et bouclier', 'soleil et lune', 'noir et blanc', 'diamant et perle']);
+
+/** Mots génériques : tous les autres mots du nom du produit (ex. « Mew », « Électhor ») doivent figurer dans le titre. */
+const GENERIC = new Set(
+  'coffret dresseur d elite etb display booster boosters bundle collection classeur ultra premium super ecarlate et violet mega evolution de du la le les ex 6 36'.split(' '),
+);
+
+export function titleMatches(title: string, category: string, setName: string | null, productName: string, otherSetNames: string[] = []): boolean {
   const t = ` ${norm(title)} `;
+  // Le titre ne doit pas désigner une AUTRE extension (ex. « Méga-Évolution » vs « Méga-Évolution Poings Fluides »).
+  const own = setName ? norm(setName) : '';
+  for (const other of otherSetNames) {
+    const o = norm(other);
+    // Les noms de série (« Méga-Évolution », « Écarlate et Violet ») figurent dans tous les titres : on les ignore,
+    // sauf pour l'extension qui porte exactement ce nom.
+    if (!o || o.length < 5 || SERIES.has(o) || o === own || own.includes(o)) continue;
+    if (t.includes(` ${o} `)) return false;
+  }
+  const setWords = new Set(own.split(' '));
+  const specific = norm(productName.replace(/\([^)]*\)/g, ' '))
+    .split(' ')
+    .filter((w) => w.length > 1 && !GENERIC.has(w) && !setWords.has(w));
+  if (!specific.every((w) => t.includes(` ${w}`))) return false;
   const groups = CATEGORY_WORDS[category] ?? [[]];
   if (!groups.some((g) => g.every((w) => t.includes(` ${w}`)))) return false;
   if (setName && !t.includes(` ${norm(setName)} `)) return false;
@@ -132,6 +153,7 @@ async function resolveOne(
   http: PoliteHttp,
   p: { id: string; name: string; category: string; set_name: string | null },
   forced: ImageSource[],
+  otherSetNames: string[],
 ): Promise<{ url: string; source: string } | null> {
   for (const src of forced) {
     try {
@@ -154,7 +176,7 @@ async function resolveOne(
     for (const [kind, search] of [['page', pokepediaSearch], ['fichier', pokepediaFiles]] as const) {
       const results = await search(http, q);
       seen.push(...results.map((r) => r.title));
-      const hit = results.find((r) => titleMatches(r.title, p.category, p.set_name, p.name));
+      const hit = results.find((r) => titleMatches(r.title, p.category, p.set_name, p.name, otherSetNames));
       if (hit) return { url: hit.image, source: `Poképédia (${kind}) : ${hit.title}` };
     }
   }
@@ -190,6 +212,9 @@ export async function resolveProductImages(db: DB, http: PoliteHttp, overridesFi
     set_name: string | null;
   }[];
   const update = db.prepare('UPDATE products SET image_url = ? WHERE id = ?');
+  const otherSetNames = [
+    ...new Set([...(db.prepare('SELECT name FROM sets').all() as { name: string }[]).map((r) => r.name), ...products.map((p) => p.set_name ?? '')]),
+  ].filter(Boolean);
   let found = 0;
   let fetched = 0;
   for (const p of products) {
@@ -197,14 +222,18 @@ export async function resolveProductImages(db: DB, http: PoliteHttp, overridesFi
     const forced = overrides[p.id] ?? [];
     const forcedKey = JSON.stringify(forced);
     // Photo déjà téléchargée (et source imposée inchangée) : rien à faire.
-    if (m?.file && fs.existsSync(path.join(dir, m.file)) && (!forced.length || m.source === forcedKey || m.source?.startsWith(forcedKey))) {
+    // Photo trouvée automatiquement : on revérifie qu'elle respecte toujours les règles (elles peuvent avoir été resserrées).
+    const autoTitle = !forced.length ? m?.source?.match(/^Poképédia(?: \((?:page|fichier)\))? : (.+)$/)?.[1] : undefined;
+    const stillValid = !autoTitle || titleMatches(autoTitle, p.category, p.set_name, p.name, otherSetNames);
+    if (!stillValid) log.info(`Photo ${p.id} : « ${autoTitle} » ne correspond plus, nouvelle recherche`);
+    if (stillValid && m?.file && fs.existsSync(path.join(dir, m.file)) && (!forced.length || m.source === forcedKey || m.source?.startsWith(forcedKey))) {
       update.run(`products/${m.file}`, p.id);
       found++;
       continue;
     }
     if (m?.missingSince && m.v === RESOLVER_VERSION && !forced.length && Date.now() - Date.parse(m.missingSince) < RETRY_MISSING_MS) continue;
     try {
-      const hit = await resolveOne(http, p, forced);
+      const hit = await resolveOne(http, p, forced, otherSetNames);
       if (!hit) {
         manifest[p.id] = { missingSince: new Date().toISOString(), v: RESOLVER_VERSION };
         continue;
@@ -216,8 +245,9 @@ export async function resolveProductImages(db: DB, http: PoliteHttp, overridesFi
       fetched++;
       log.info(`Photo ${p.id} : ${hit.source}`);
     } catch (e) {
+      // Échec réseau (téléchargement interrompu…) : nouvel essai à la prochaine exécution.
       log.warn(`Photo ${p.id} : échec (${(e as Error).message})`);
-      manifest[p.id] = { missingSince: new Date().toISOString(), v: RESOLVER_VERSION };
+      delete manifest[p.id];
     }
   }
   fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 1));
