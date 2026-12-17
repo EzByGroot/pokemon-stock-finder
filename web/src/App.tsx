@@ -1,5 +1,6 @@
 import { NavLink, Route, Routes } from 'react-router-dom';
 import { useAppData } from './lib/appdata';
+import { IconBell, IconHome, IconMap, IconSearch, IconSettings, IconStar } from './components/Icons';
 import Home from './pages/Home';
 import MapPage from './pages/MapPage';
 import Search from './pages/Search';
@@ -9,18 +10,18 @@ import Settings from './pages/Settings';
 import ProductPage from './pages/ProductPage';
 
 const NAV = [
-  { to: '/', label: 'Accueil', icon: '⌂' },
-  { to: '/carte', label: 'Carte', icon: '🗺' },
-  { to: '/recherche', label: 'Recherche', icon: '⌕' },
-  { to: '/favoris', label: 'Favoris', icon: '★' },
-  { to: '/alertes', label: 'Alertes', icon: '🔔' },
-  { to: '/parametres', label: 'Paramètres', icon: '⚙' },
+  { to: '/', label: 'Accueil', Icon: IconHome },
+  { to: '/carte', label: 'Carte', Icon: IconMap },
+  { to: '/recherche', label: 'Recherche', Icon: IconSearch },
+  { to: '/favoris', label: 'Favoris', Icon: IconStar },
+  { to: '/alertes', label: 'Alertes', Icon: IconBell },
+  { to: '/parametres', label: 'Réglages', Icon: IconSettings },
 ];
 
 export default function App() {
   const { unread, demoMode } = useAppData();
   return (
-    <div className="app">
+    <div className={`app ${demoMode ? 'with-demo' : ''}`}>
       <aside className="sidebar">
         <div className="brand">
           <img src="/icon.svg" alt="" width={36} height={36} />
@@ -32,7 +33,9 @@ export default function App() {
         <nav>
           {NAV.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.to === '/'} className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-              <span className="nav-icon">{n.icon}</span>
+              <span className="nav-icon">
+                <n.Icon />
+              </span>
               <span className="nav-label">{n.label}</span>
               {n.to === '/alertes' && unread > 0 && <span className="badge-count">{unread > 99 ? '99+' : unread}</span>}
             </NavLink>
@@ -45,8 +48,8 @@ export default function App() {
       <main className="content">
         {demoMode && (
           <div className="demo-banner">
-            <strong>MODE DÉMONSTRATION</strong> — les éléments marqués <span className="demo-badge">DÉMO</span> sont fictifs (magasins, prix et stocks inventés). Désactivez-le dans
-            Paramètres.
+            <strong>MODE DÉMO</strong> <span className="hide-mobile">— les éléments marqués <span className="demo-badge">DÉMO</span> sont fictifs (magasins, prix et stocks inventés). Désactivez-le dans
+            Paramètres.</span><span className="show-mobile"> · données fictives, à désactiver dans Réglages</span>
           </div>
         )}
         <Routes>

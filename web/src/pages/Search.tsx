@@ -6,7 +6,9 @@ import { useLocation2 } from '../lib/location';
 import { useAppData } from '../lib/appdata';
 import { LocationBar } from '../components/LocationBar';
 import { ProductCard } from '../components/ProductCard';
-import { Empty, Notice, OfferRow, Spinner, Toggle } from '../components/ui';
+import { Empty, Modal, Notice, OfferRow, Spinner, Toggle } from '../components/ui';
+import { useIsMobile } from '../lib/useMedia';
+import { IconFilter, IconSearch } from '../components/Icons';
 import { AddLinkModal, AddProductModal } from '../components/Modals';
 import type { Product, StockItem } from '../lib/types';
 
@@ -16,6 +18,8 @@ export default function Search() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const [modal, setModal] = useState<'link' | 'product' | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const isMobile = useIsMobile();
 
   const view = params.get('view') === 'offers' ? 'offers' : 'products';
   const q = params.get('q') ?? '';
@@ -64,29 +68,37 @@ export default function Search() {
     [view, JSON.stringify(common), includeOnline, version],
   );
 
-  return (
-    <div className="page">
-      <header className="page-head row-between">
-        <div>
-          <h1>Recherche</h1>
-          <p className="muted">Catalogue des produits Pokémon TCG et offres disponibles autour de vous.</p>
-        </div>
-        <div className="row gap">
-          <button className="btn" onClick={() => setModal('link')}>
-            + Surveiller une page produit
-          </button>
-          <button className="btn btn-ghost" onClick={() => setModal('product')}>
-            + Ajouter un produit
-          </button>
-        </div>
-      </header>
-      <LocationBar />
+  const activeFilters = category.length + retailerIds.length + (minPrice ? 1 : 0) + (maxPrice ? 1 : 0) + (onlyAvailable ? 1 : 0);
 
-      <div className="card filters">
-        <div className="search-input">
-          <span>⌕</span>
-          <input value={qInput} onChange={(e) => setQInput(e.target.value)} placeholder="Rechercher un produit : ETB 151, display, Dracaufeu…" aria-label="Rechercher un produit" />
-        </div>
+  const searchBox = (
+    <div className="search-input">
+      <IconSearch size={18} />
+      <input
+        type="search"
+        enterKeyHint="search"
+        value={qInput}
+        onChange={(e) => setQInput(e.target.value)}
+        placeholder="ETB 151, display, Dracaufeu…"
+        aria-label="Rechercher un produit"
+      />
+    </div>
+  );
+
+  const viewSeg = (
+    <div className="seg">
+      <button className={view === 'products' ? 'active' : ''} onClick={() => set('view', null)}>
+        Produits
+      </button>
+      <button className={view === 'offers' ? 'active' : ''} onClick={() => set('view', 'offers')}>
+        Offres par magasin
+      </button>
+    </div>
+  );
+
+  const filterControls = (
+    <>
+      <div className="filter-group">
+        {isMobile && <div className="filter-label">Catégorie</div>}
         <div className="chips">
           {categories.map((c) => (
             <button key={c.id} className={`chip ${category.includes(c.id) ? 'active' : ''}`} onClick={() => toggleIn('category', category, c.id)}>
@@ -94,46 +106,97 @@ export default function Search() {
             </button>
           ))}
         </div>
-        <details className="more-filters">
-          <summary>Filtrer par magasin {retailerIds.length > 0 && `(${retailerIds.length})`}</summary>
-          <div className="chips">
-            {retailers.map((r) => (
-              <button key={r.id} className={`chip ${retailerIds.includes(r.id) ? 'active' : ''}`} onClick={() => toggleIn('retailers', retailerIds, r.id)}>
-                <span className="retailer-dot" style={{ background: r.color }} />
-                {r.name}
-              </button>
-            ))}
-          </div>
-        </details>
-        <div className="filter-row">
-          <div className="price-range">
-            <label>Prix</label>
-            <input inputMode="decimal" placeholder="min €" value={minPrice} onChange={(e) => set('minPrice', e.target.value)} />
-            <span>–</span>
-            <input inputMode="decimal" placeholder="max €" value={maxPrice} onChange={(e) => set('maxPrice', e.target.value)} />
-          </div>
-          <Toggle checked={onlyAvailable} onChange={(v) => set('onlyAvailable', v ? '1' : null)} label="Disponibles uniquement" />
-          {view === 'offers' && <Toggle checked={includeOnline} onChange={(v) => set('online', v ? null : '0')} label="Inclure la vente en ligne" />}
-          <label className="sort">
-            Trier par
-            <select value={sort} onChange={(e) => set('sort', e.target.value || null)}>
-              {view === 'products' && <option value="">Nouveautés</option>}
-              <option value="distance">Distance</option>
-              <option value="price">Prix</option>
-              <option value="availability">Disponibilité</option>
-              {view === 'offers' && <option value="recent">Vérification la plus récente</option>}
-            </select>
-          </label>
-        </div>
-        <div className="seg">
-          <button className={view === 'products' ? 'active' : ''} onClick={() => set('view', null)}>
-            Produits
-          </button>
-          <button className={view === 'offers' ? 'active' : ''} onClick={() => set('view', 'offers')}>
-            Offres par magasin
-          </button>
-        </div>
       </div>
+      <details className="more-filters" open={isMobile}>
+        <summary>Filtrer par magasin {retailerIds.length > 0 && `(${retailerIds.length})`}</summary>
+        <div className="chips">
+          {retailers.map((r) => (
+            <button key={r.id} className={`chip ${retailerIds.includes(r.id) ? 'active' : ''}`} onClick={() => toggleIn('retailers', retailerIds, r.id)}>
+              <span className="retailer-dot" style={{ background: r.color }} />
+              {r.name}
+            </button>
+          ))}
+        </div>
+      </details>
+      <div className="filter-row">
+        <div className="price-range">
+          <label>Prix</label>
+          <input inputMode="decimal" placeholder="min €" value={minPrice} onChange={(e) => set('minPrice', e.target.value)} />
+          <span>–</span>
+          <input inputMode="decimal" placeholder="max €" value={maxPrice} onChange={(e) => set('maxPrice', e.target.value)} />
+        </div>
+        <Toggle checked={onlyAvailable} onChange={(v) => set('onlyAvailable', v ? '1' : null)} label="Disponibles uniquement" />
+        {view === 'offers' && <Toggle checked={includeOnline} onChange={(v) => set('online', v ? null : '0')} label="Inclure la vente en ligne" />}
+        <label className="sort">
+          Trier par
+          <select value={sort} onChange={(e) => set('sort', e.target.value || null)}>
+            {view === 'products' && <option value="">Nouveautés</option>}
+            <option value="distance">Distance</option>
+            <option value="price">Prix</option>
+            <option value="availability">Disponibilité</option>
+            {view === 'offers' && <option value="recent">Vérification la plus récente</option>}
+          </select>
+        </label>
+      </div>
+    </>
+  );
+
+  return (
+    <div className="page">
+      <header className="page-head row-between">
+        <div>
+          <h1>Recherche</h1>
+          <p className="muted hide-mobile">Catalogue des produits Pokémon TCG et offres disponibles autour de vous.</p>
+        </div>
+        <div className="row gap head-actions">
+          <button className="btn" onClick={() => setModal('link')}>
+            + {isMobile ? 'Page produit' : 'Surveiller une page produit'}
+          </button>
+          <button className="btn btn-ghost" onClick={() => setModal('product')}>
+            + {isMobile ? 'Produit' : 'Ajouter un produit'}
+          </button>
+        </div>
+      </header>
+      <LocationBar />
+
+      {isMobile ? (
+        <div className="m-search-bar">
+          {searchBox}
+          <div className="m-search-row">
+            <button className={`btn btn-sm ${activeFilters ? 'btn-active' : ''}`} onClick={() => setFiltersOpen(true)}>
+              <IconFilter size={16} /> Filtres{activeFilters ? ` · ${activeFilters}` : ''}
+            </button>
+            {viewSeg}
+          </div>
+        </div>
+      ) : (
+        <div className="card filters">
+          {searchBox}
+          {filterControls}
+          {viewSeg}
+        </div>
+      )}
+      {isMobile && filtersOpen && (
+        <Modal title="Filtres et tri" onClose={() => setFiltersOpen(false)}>
+          <div className="filters">{filterControls}</div>
+          <div className="modal-actions sticky-actions">
+            <button
+              className="btn btn-ghost"
+              onClick={() => {
+                const p = new URLSearchParams();
+                if (view === 'offers') p.set('view', 'offers');
+                setParams(p, { replace: true });
+                setQInput('');
+              }}
+            >
+              Réinitialiser
+            </button>
+            <button className="btn btn-primary" onClick={() => setFiltersOpen(false)}>
+              Voir les résultats
+            </button>
+          </div>
+        </Modal>
+      )}
 
       {view === 'products' && (
         <>

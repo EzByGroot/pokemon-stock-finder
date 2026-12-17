@@ -3,6 +3,8 @@ import { useLocation2 } from '../lib/location';
 import { api, qs } from '../lib/api';
 import { useDebounced } from '../lib/useAsync';
 import { RadiusSlider } from './RadiusSlider';
+import { useIsMobile } from '../lib/useMedia';
+import { IconChevron, IconLocate, IconPin } from './Icons';
 
 interface GeoResult {
   label: string;
@@ -66,8 +68,44 @@ export function CitySearch({ onPick }: { onPick?: () => void }) {
   );
 }
 
-export function LocationBar({ showRadius = true }: { showRadius?: boolean }) {
+export function LocationBar({ showRadius = true, overlay = false }: { showRadius?: boolean; overlay?: boolean }) {
   const { position, radiusKm, setRadiusKm, status, error, locate } = useLocation2();
+  const isMobile = useIsMobile();
+  const [open, setOpen] = useState(false);
+  const sourceText =
+    position.source === 'gps'
+      ? `Localisé par GPS${position.accuracy ? ` (±${Math.round(position.accuracy)} m)` : ''}`
+      : position.source === 'manual'
+        ? 'Zone choisie manuellement'
+        : 'Activez la localisation pour des résultats autour de vous';
+
+  if (isMobile) {
+    // Version compacte : une ligne repliée, qui se déplie pour changer de ville ou de rayon.
+    return (
+      <div className={`location-pill ${overlay ? 'overlay' : ''} ${open ? 'open' : ''}`}>
+        <div className="pill-row">
+          <button className="pill-main" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label="Changer de zone ou de rayon">
+            <IconPin size={18} className="pill-pin" />
+            <span className="pill-label">{position.label}</span>
+            <span className="pill-radius">{radiusKm} km</span>
+            <IconChevron size={18} className="pill-chev" />
+          </button>
+          <button className={`pill-locate ${status === 'locating' ? 'busy' : ''}`} onClick={locate} disabled={status === 'locating'} aria-label="Me localiser">
+            <IconLocate size={20} />
+          </button>
+        </div>
+        {open && (
+          <div className="pill-panel">
+            <div className="muted small">{sourceText}</div>
+            <CitySearch onPick={() => setOpen(false)} />
+            {showRadius && <RadiusSlider value={radiusKm} onChange={setRadiusKm} />}
+          </div>
+        )}
+        {error && <div className="notice notice-warn small">{error}</div>}
+      </div>
+    );
+  }
+
   return (
     <div className="location-bar card">
       <div className="loc-row">
@@ -75,9 +113,7 @@ export function LocationBar({ showRadius = true }: { showRadius?: boolean }) {
           <span className="loc-pin">{position.source === 'gps' ? '📍' : position.source === 'manual' ? '🗺️' : '📌'}</span>
           <div>
             <div className="loc-label">{position.label}</div>
-            <div className="muted small">
-              {position.source === 'gps' ? `Localisé par GPS${position.accuracy ? ` (±${Math.round(position.accuracy)} m)` : ''}` : position.source === 'manual' ? 'Zone choisie manuellement' : 'Activez la localisation pour des résultats autour de vous'}
-            </div>
+            <div className="muted small">{sourceText}</div>
           </div>
         </div>
         <button className="btn btn-primary" onClick={locate} disabled={status === 'locating'}>

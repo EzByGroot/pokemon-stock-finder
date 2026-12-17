@@ -36,7 +36,7 @@ export default function Home() {
           <h1>
             Les stocks Pokémon <span className="grad">autour de vous</span>
           </h1>
-          <p className="muted">ETB, displays, boosters, coffrets, UPC… repérez les magasins qui ont du stock, puis allez l'acheter sur place.</p>
+          <p className="muted hide-mobile">ETB, displays, boosters, coffrets, UPC… repérez les magasins qui ont du stock, puis allez l'acheter sur place.</p>
         </div>
       </header>
       <LocationBar />

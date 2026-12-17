@@ -26,7 +26,7 @@ export default function Favorites() {
     <div className="page">
       <header className="page-head">
         <h1>Favoris</h1>
-        <p className="muted">Les produits que vous suivez, avec leur disponibilité dans votre rayon.</p>
+        <p className="muted hide-mobile">Les produits que vous suivez, avec leur disponibilité dans votre rayon.</p>
       </header>
       <RadiusSlider value={radiusKm} onChange={setRadiusKm} compact />
       {loading && !data && <Spinner />}

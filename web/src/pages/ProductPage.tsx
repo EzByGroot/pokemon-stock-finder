@@ -41,7 +41,7 @@ export default function ProductPage() {
   };
 
   return (
-    <div className="page">
+    <div className="page page-product">
       <Link to="/recherche" className="link back">
         ← Recherche
       </Link>
@@ -60,7 +60,7 @@ export default function ProductPage() {
             {summary?.minPrice != null && <span className="price big">dès {formatPrice(summary.minPrice)}</span>}
             <span className="muted small">dans {radiusKm} km + en ligne · {summary ? `vérifié ${timeAgo(summary.lastCheckedAt)}` : 'aucune donnée'}</span>
           </div>
-          <div className="row gap wrap">
+          <div className="row gap wrap hide-mobile">
             <button className={`btn ${fav ? 'btn-primary' : ''}`} onClick={() => toggleFavorite(product.id)}>
               {fav ? '★ Suivi' : '☆ Suivre'}
             </button>
@@ -150,6 +150,25 @@ export default function ProductPage() {
           </div>
         </div>
       </section>
+
+      <div className="action-bar show-mobile-flex">
+        <button className={`ab-btn ${fav ? 'on' : ''}`} onClick={() => toggleFavorite(product.id)}>
+          <span>{fav ? '★' : '☆'}</span>
+          {fav ? 'Suivi' : 'Suivre'}
+        </button>
+        <button className="ab-btn primary" onClick={() => setModal('alert')}>
+          <span>🔔</span>
+          Alerte stock
+        </button>
+        <button className="ab-btn" onClick={() => (setReportStore(undefined), setModal('report'))}>
+          <span>＋</span>
+          Signaler
+        </button>
+        <button className="ab-btn" onClick={() => setModal('link')}>
+          <span>🔗</span>
+          Page web
+        </button>
+      </div>
 
       {modal === 'alert' && <AlertModal productId={product.id} onClose={() => setModal(null)} onDone={bump} />}
       {modal === 'link' && <AddLinkModal productId={product.id} onClose={() => setModal(null)} onDone={() => reload()} />}

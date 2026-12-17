@@ -6,9 +6,15 @@ Application web (installable sur téléphone, PWA) pour **trouver les produits P
 
 ![Accueil](docs/screenshots/1-home-demo.png)
 
-| Carte | Fiche produit | Mobile |
-|---|---|---|
-| ![Carte](docs/screenshots/3-map-store.png) | ![Produit](docs/screenshots/6-product.png) | ![Mobile](docs/screenshots/m3-search.png) |
+| Carte | Fiche produit |
+|---|---|
+| ![Carte](docs/screenshots/3-map-store.png) | ![Produit](docs/screenshots/6-product.png) |
+
+**Version mobile** (carte plein écran avec panneau coulissant, filtres en panneau, barre d'actions) :
+
+| Carte | Magasin | Filtres | Produit |
+|---|---|---|---|
+| ![](docs/screenshots/03-map-peek.png) | ![](docs/screenshots/05-map-store.png) | ![](docs/screenshots/07-filters.png) | ![](docs/screenshots/09-product.png) |
 
 *(Captures en mode démo, avec des données fictives. Le fond de carte et les logos n'étaient pas chargés dans l'environnement de capture, qui n'a pas d'accès Internet.)*
 
@@ -40,6 +46,16 @@ npm run demo:clear                     # les supprime
 > La géolocalisation et les notifications push exigent un **contexte sécurisé** : `localhost`, ou HTTPS en production (derrière Caddy ou Nginx, par exemple).
 
 ## Fonctionnalités
+
+- **Pensée pour le téléphone** :
+  - carte plein écran avec un panneau coulissant (on le tire vers le haut ou le bas) ;
+  - barre d'onglets en bas ;
+  - position et rayon repliés en une ligne ;
+  - filtres dans un panneau ;
+  - barre d'actions fixe sur la fiche produit (Suivre, Alerte, Signaler) ;
+  - fenêtres qui s'ouvrent depuis le bas ;
+  - grandes zones tactiles, pas de zoom automatique sur iPhone ;
+  - testée de l'iPhone SE (320 px) aux grands écrans.
 
 - **Géolocalisation** : autorisation demandée à la première visite et position GPS. On peut aussi chercher une ville (Nominatim / OpenStreetMap) ou déplacer la carte puis cliquer sur « Rechercher dans cette zone ».
 - **Rayon** : curseur de 5, 10, 20, 30, 50, 75, 100, 150 ou 200 km.

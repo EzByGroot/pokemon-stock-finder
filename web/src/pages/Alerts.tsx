@@ -30,7 +30,7 @@ export default function Alerts() {
       <header className="page-head row-between">
         <div>
           <h1>Alertes</h1>
-          <p className="muted">Recevez une notification quand un produit suivi revient en stock dans votre rayon.</p>
+          <p className="muted hide-mobile">Recevez une notification quand un produit suivi revient en stock dans votre rayon.</p>
         </div>
         <button className="btn btn-primary" onClick={() => setModal(true)}>
           + Nouvelle alerte
