@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { DB } from '../db/index.js';
 import type { PoliteHttp } from '../lib/http.js';
+import sharp from 'sharp';
 import { parseProductPage } from '../connectors/structured-data.js';
 import { log } from '../lib/log.js';
 
@@ -147,16 +148,41 @@ async function pokepediaPage(http: PoliteHttp, title: string): Promise<string | 
   return j.query?.pages?.[0]?.thumbnail?.source ?? null;
 }
 
-const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
+/** Taille maximale des photos publiées : assez pour un écran de téléphone, légères à charger. */
+const MAX_SIDE = 640;
+const MIN_SIDE = 150; // en dessous, c'est sans doute une icône ou un logo de boutique, pas une photo de produit
+
+/** Convertit une image en WebP de 640 px maximum (quelques dizaines de Ko au lieu de plusieurs Mo). */
+async function optimize(bytes: Buffer): Promise<Buffer> {
+  const img = sharp(bytes, { failOn: 'error' });
+  const meta = await img.metadata();
+  if (!meta.width || !meta.height) throw new Error('pas une image');
+  if (Math.max(meta.width, meta.height) < MIN_SIDE) throw new Error(`image trop petite (${meta.width}×${meta.height})`);
+  return img
+    .rotate()
+    .resize({ width: MAX_SIDE, height: MAX_SIDE, fit: 'inside', withoutEnlargement: true })
+    .flatten({ background: '#ffffff' })
+    .webp({ quality: 80 })
+    .toBuffer();
+}
 
 async function download(http: PoliteHttp, url: string, dir: string, id: string): Promise<string> {
-  const { bytes, contentType } = await http.getBinary(url);
-  const type = (contentType ?? '').split(';')[0].trim().toLowerCase();
-  const ext = EXT[type] ?? (url.match(/\.(jpe?g|png|webp|gif)(\?|$)/i)?.[1].toLowerCase().replace('jpeg', 'jpg') ?? null);
-  if (!ext) throw new Error(`pas une image (${contentType ?? 'type inconnu'})`);
-  const file = `${id}.${ext}`;
-  fs.writeFileSync(path.join(dir, file), bytes);
+  const { bytes } = await http.getBinary(url);
+  const out = await optimize(Buffer.from(bytes));
+  const file = `${id}.webp`;
+  fs.writeFileSync(path.join(dir, file), out);
   return file;
+}
+
+/** Photos téléchargées avant l'optimisation : conversion sur place, sans nouvelle requête. */
+async function ensureOptimized(dir: string, file: string, id: string): Promise<string> {
+  if (file.endsWith('.webp')) return file;
+  const src = path.join(dir, file);
+  const out = await optimize(fs.readFileSync(src));
+  const next = `${id}.webp`;
+  fs.writeFileSync(path.join(dir, next), out);
+  fs.rmSync(src);
+  return next;
 }
 
 /** Candidats dans l'ordre : sources imposées, puis recherche Poképédia. L'appelant essaie de télécharger chacun. */
@@ -241,9 +267,14 @@ export async function resolveProductImages(db: DB, http: PoliteHttp, overridesFi
     const stillValid = !autoTitle || titleMatches(autoTitle, p.category, p.set_name, p.name, otherSetNames);
     if (!stillValid) log.info(`Photo ${p.id} : « ${autoTitle} » ne correspond plus, nouvelle recherche`);
     if (stillValid && m?.file && fs.existsSync(path.join(dir, m.file)) && (!forced.length || m.source === forcedKey || m.source?.startsWith(forcedKey))) {
-      update.run(`products/${m.file}`, p.id);
-      found++;
-      continue;
+      try {
+        m.file = await ensureOptimized(dir, m.file, p.id);
+        update.run(`products/${m.file}`, p.id);
+        found++;
+        continue;
+      } catch (e) {
+        log.warn(`Photo ${p.id} : fichier en cache illisible (${(e as Error).message}), nouveau téléchargement`);
+      }
     }
     // Rien trouvé récemment : on ne réinterroge pas les sites à chaque publication (toutes les 30 min).
     // Sources imposées : nouvel essai chaque jour, ou tout de suite si la liste a changé.
@@ -268,5 +299,8 @@ export async function resolveProductImages(db: DB, http: PoliteHttp, overridesFi
     if (!done) manifest[p.id] = { missingSince: new Date().toISOString(), v: RESOLVER_VERSION, forced: forcedKey };
   }
   fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 1));
+  // Fichiers qui ne servent plus (ancienne photo écartée, ancien format) : supprimés pour garder le site léger.
+  const keep = new Set(['index.json', ...Object.values(manifest).map((e) => e.file).filter(Boolean)]);
+  for (const f of fs.readdirSync(dir)) if (!keep.has(f)) fs.rmSync(path.join(dir, f), { force: true });
   log.info(`Photos : ${found}/${products.length} produits avec photo (${fetched} nouvelle(s))`);
 }

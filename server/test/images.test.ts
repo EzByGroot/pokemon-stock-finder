@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { openDb } from '../src/db/index.js';
 import { seedCatalog } from '../src/catalog/seed.js';
+import sharp from 'sharp';
 import { PoliteHttp } from '../src/lib/http.js';
 import { resolveProductImages, titleMatches } from '../src/catalog/images.js';
 
@@ -20,7 +21,7 @@ describe('photos produits', () => {
   it('télécharge la photo trouvée, puis la réutilise sans requête', async () => {
     const db = openDb(':memory:');
     seedCatalog(db);
-    const png = Buffer.from('89504e470d0a1a0a', 'hex');
+    const png = await sharp({ create: { width: 1200, height: 900, channels: 3, background: '#c33' } }).png().toBuffer();
     let calls = 0;
     const fetchFn = (async (url: string) => {
       calls++;
@@ -50,8 +51,8 @@ describe('photos produits', () => {
     const out = fs.mkdtempSync(path.join(os.tmpdir(), 'psf-img-'));
     await resolveProductImages(db, http, path.join(out, 'none.json'), out);
     const etb = db.prepare("SELECT image_url FROM products WHERE id = 'coffret-dresseur-d-elite-mega-evolution-regne-delta'").get() as { image_url: string };
-    expect(etb.image_url).toBe('products/coffret-dresseur-d-elite-mega-evolution-regne-delta.png');
-    expect(fs.readFileSync(path.join(out, 'products', 'coffret-dresseur-d-elite-mega-evolution-regne-delta.png'))).toEqual(png);
+    expect(etb.image_url).toBe('products/coffret-dresseur-d-elite-mega-evolution-regne-delta.webp');
+    expect((await sharp(fs.readFileSync(path.join(out, etb.image_url))).metadata()).width).toBe(640);
     // Le booster prend la photo du fichier « Booster … », jamais le verso ni le logo de l'extension.
     const manifest = JSON.parse(fs.readFileSync(path.join(out, 'products', 'index.json'), 'utf8'));
     expect(manifest['booster-mega-evolution-regne-delta'].source).toContain('Méga-Rayquaza');
@@ -65,6 +66,8 @@ describe('photos produits', () => {
     calls = 0;
     await resolveProductImages(db2, new PoliteHttp(db2, { fetchFn, perHostDelayMs: 0 }), path.join(out, 'none.json'), out);
     expect(calls).toBe(0);
+    // Ancienne photo non optimisée en cache : convertie sur place, sans requête ; fichiers inutiles supprimés.
+    expect(fs.readdirSync(path.join(out, 'products')).filter((f) => !f.endsWith('.webp') && f !== 'index.json')).toEqual([]);
     expect((db2.prepare("SELECT image_url FROM products WHERE id = 'coffret-dresseur-d-elite-mega-evolution-regne-delta'").get() as { image_url: string }).image_url).toContain('products/');
   });
 });
@@ -92,7 +95,7 @@ describe('extension de base « Méga-Évolution »', () => {
   it("passe à la boutique suivante si la première refuse, puis ne réinterroge pas avant un jour", async () => {
     const db = openDb(':memory:');
     seedCatalog(db);
-    const png = Buffer.from('89504e470d0a1a0a', 'hex');
+    const png = await sharp({ create: { width: 1200, height: 900, channels: 3, background: '#c33' } }).png().toBuffer();
     const hits: string[] = [];
     const fetchFn = (async (url: string) => {
       const u = String(url);
@@ -110,14 +113,25 @@ describe('extension de base « Méga-Évolution »', () => {
     const ov = path.join(out, 'ov.json');
     const id = 'display-36-boosters-mega-evolution-regne-delta';
     const other = 'bundle-6-boosters-mega-evolution-regne-delta';
-    fs.writeFileSync(ov, JSON.stringify({ [id]: [{ page: 'https://a.test/p' }, { page: 'https://b.test/p' }], [other]: [{ page: 'https://c.test/p' }] }));
+    const legacy = 'booster-mega-evolution';
+    const legacySrc = [{ page: 'https://d.test/p' }];
+    fs.writeFileSync(ov, JSON.stringify({ [id]: [{ page: 'https://a.test/p' }, { page: 'https://b.test/p' }], [other]: [{ page: 'https://c.test/p' }], [legacy]: legacySrc }));
+    // Photo téléchargée par une ancienne version (PNG lourd) + fichier orphelin.
+    fs.mkdirSync(path.join(out, 'products'));
+    fs.writeFileSync(path.join(out, 'products', `${legacy}.png`), png);
+    fs.writeFileSync(path.join(out, 'products', 'ancienne-photo.jpg'), png);
+    fs.writeFileSync(path.join(out, 'products', 'index.json'), JSON.stringify({ [legacy]: { file: `${legacy}.png`, source: `${JSON.stringify(legacySrc)} → https://d.test/p` } }));
     await resolveProductImages(db, new PoliteHttp(db, { fetchFn, perHostDelayMs: 0 }), ov, out);
     const row = db.prepare('SELECT image_url FROM products WHERE id = ?').get(id) as { image_url: string };
     expect(row.image_url).toMatch(/^products\//);
-    expect(fs.readFileSync(path.join(out, row.image_url))).toEqual(png);
+    const meta = await sharp(fs.readFileSync(path.join(out, row.image_url))).metadata();
+    expect([meta.format, meta.width, meta.height]).toEqual(['webp', 640, 480]);
     const m = JSON.parse(fs.readFileSync(path.join(out, 'products', 'index.json'), 'utf8'));
     expect(m[id].source).toContain('https://b.test/p');
     expect(m[other].missingSince).toBeTruthy();
+    expect(m[legacy].file).toBe(`${legacy}.webp`);
+    expect(hits.some((h) => h.includes('d.test'))).toBe(false);
+    expect(fs.readdirSync(path.join(out, 'products')).sort()).toEqual([`${id}.webp`, `${legacy}.webp`, 'index.json'].sort());
 
     // Deuxième passage : la page bloquée n'est pas redemandée (attente d'un jour).
     hits.length = 0;

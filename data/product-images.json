@@ -5,9 +5,6 @@
   },
   {
    "page": "https://www.ultrajeux.com/produit-33586-display-36-boosters-me06-mega-evolution-regne-delta-0196214144620.html"
-  },
-  {
-   "page": "https://www.play-in.com/fr/produit/674993/display-de-36-boosters-pokemon-regne-delta-me06-fr"
   }
  ],
  "bundle-6-boosters-mega-evolution-regne-delta": [
@@ -27,9 +24,6 @@
   },
   {
    "page": "https://www.ultrajeux.com/produit-33282-bundle-de-6-boosters-pokemon-30e-anniversaire-0196214145221.html"
-  },
-  {
-   "page": "https://www.play-in.com/en/produit/659626/bundle-6-boosters-30e-anniversaire-pokemon-fr"
   }
  ],
  "display-36-boosters-mega-evolution-nuit-noire": [
@@ -91,9 +85,6 @@
  "display-36-boosters-mega-evolution-flammes-fantasmagoriques": [
   {
    "page": "https://www.ultrajeux.com/produit-31435-boite-de-boosters-francais-pokemon-display-36-boosters-me02-mega-evolutions-flammes-fantasmagoriques-0196214126114.html"
-  },
-  {
-   "page": "https://www.play-in.com/fr/produit/620471/display-de-36-boosters-mega-evolution-flammes-fantasmagoriques-pokemon-fr"
   }
  ],
  "display-36-boosters-mega-evolution": [
@@ -111,6 +102,15 @@
  ],
  "bundle-6-boosters-mega-evolution": [
   {
+   "page": "https://www.pokezenith.com/me01-mega-evolution/241-pokemon-bundle-de-6-boosters-me01-mega-evolution-0196214115491.html"
+  },
+  {
+   "page": "https://kuro-star.com/products/pokemon-bundle-me1-mega-evolution-6-boosters"
+  },
+  {
+   "page": "https://cartes-pokemon.com/products/me01-6boosters"
+  },
+  {
    "page": "https://www.philibertnet.com/en/pokemon-french/165935-pokemon-lot-de-6-boosters-mega-evolution-196214126374.html"
   }
  ],
@@ -127,7 +127,13 @@
  ],
  "bundle-6-boosters-ecarlate-et-violet-rivalites-destinees": [
   {
-   "page": "https://en.play-in.com/produit/589978-lot_de_6_boosters_Ecarlate_et_violet__rivalites_destinees_-_pokemon_fr"
+   "page": "https://www.pokezenith.com/ev10-rivalites-destinees/393-pokemon-bundle-de-6-boosters-ev10-rivalites-destinees-0196214111066.html"
+  },
+  {
+   "page": "https://otaku-collect.fr/products/fr-bundle-ev10-rivalites-destinees"
+  },
+  {
+   "page": "https://findtcg.fr/products/bundle-rivalites-destinees-ev10-fr"
   },
   {
    "page": "https://www.pokemon.com/uk/pokemon-tcg/product-gallery/scarlet-violet-destined-rivals-booster-bundle"
@@ -139,12 +145,18 @@
   },
   {
    "page": "https://www.ultrajeux.com/produit-29774-boite-de-boosters-francais-pokemon-display-36-boosters-ev09-ecarlate-et-violet-aventures-ensemble-0196214107991.html"
-  },
-  {
-   "page": "https://www.play-in.com/fr/produit/584334/display-de-36-boosters-ecarlate-et-violet-aventures-ensemble-pokemon-fr"
   }
  ],
  "bundle-6-boosters-ecarlate-et-violet-aventures-ensemble": [
+  {
+   "page": "https://kuro-star.com/products/pokemon-bundle-ev9-aventures-ensemble-6-boosters"
+  },
+  {
+   "page": "https://www.hamacards.com/produit/bundle-pokemon-aventures-ensemble-ev09/"
+  },
+  {
+   "page": "https://www.wikitcg.fr/produit/bundle-pokemon-aventures-ensemble-ev09-6-boosters-fr/"
+  },
   {
    "page": "https://www.pokemon.com/us/pokemon-tcg/product-gallery/scarlet-violet-journey-together-booster-bundle"
   }
@@ -155,9 +167,6 @@
   },
   {
    "page": "https://www.philibertnet.com/en/pokemon/153282-pokemon-ecarlate-et-violet-evolutions-prismatiques-bundle-6-boosters-196214106154.html"
-  },
-  {
-   "page": "https://www.play-in.com/fr/produit/584282/lot-de-6-boosters-ecarlate-et-violet-evolutions-prismatiques-pokemon-fr"
   }
  ],
  "display-36-boosters-ecarlate-et-violet-etincelles-deferlantes": [
@@ -183,18 +192,12 @@
    "page": "https://www.ultrajeux.com/produit-24569-pokemon-ev35-ecarlate-et-violet-151-collection-ultra-premium-mew-0820650556418.html"
   },
   {
-   "page": "https://www.play-in.com/produit/502373-coffret_collection_ultra_premium_Ecarlate_et_violet__151_-_pokemon_fr"
-  },
-  {
    "page": "https://www.pokemon.com/us/pokemon-tcg/product-gallery/scarlet-violet-151-ultra-premium-collection"
   }
  ],
  "coffret-collection-electhor-ex-ecarlate-et-violet-151": [
   {
    "page": "https://www.ultrajeux.com/produit-24571-pokemon-ev35-ecarlate-et-violet-151-electhor-ex-820650559563.html"
-  },
-  {
-   "page": "https://www.play-in.com/produit/502367-coffret_collection_Electhor-ex_Ecarlate_et_violet__151_-_pokemon_fr"
   },
   {
    "page": "https://www.pokemon.com/us/pokemon-tcg/product-gallery/scarlet-violet-151-collection-zapdos-ex"
