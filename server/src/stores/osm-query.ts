@@ -1,5 +1,6 @@
 import { RETAILERS, classifyOsmTags } from '../retailers/index.js';
 import { SPECIALIST_SHOP_TYPES } from '../retailers/independent.js';
+import { TCG_OVERPASS_NAME_RE, TCG_SHOP_TYPES } from '../retailers/tcg.js';
 import type { BBox } from '../lib/geo.js';
 
 /**
@@ -27,13 +28,16 @@ export function buildOverpassQuery(b: BBox, timeoutSec = 120): string {
   const names = RETAILERS.filter((r) => r.osm?.name).map((r) => toOverpassRegex(r.osm!.name!));
   const brandRe = `^(${brands.join('|')})`;
   const nameRe = `^(${names.join('|')})`;
-  const shopRe = `^(${SPECIALIST_SHOP_TYPES.join('|')})$`;
+  const shopRe = `^(${[...new Set([...TCG_SHOP_TYPES, ...SPECIALIST_SHOP_TYPES])].join('|')})$`;
   return `[out:json][timeout:${timeoutSec}];
 (
   nwr["shop"]["brand"~"${brandRe}",i](${bbox});
   nwr["shop"]["name"~"${nameRe}",i](${bbox});
   nwr["shop"~"${shopRe}"](${bbox});
-  nwr["shop"]["name"~"pok.{1,2}mon|tcg|cartes .{1,2} collectionner",i](${bbox});
+  nwr["shop"]["name"~"${TCG_OVERPASS_NAME_RE}",i](${bbox});
+  nwr["shop"]["description"~"${TCG_OVERPASS_NAME_RE}",i](${bbox});
+  nwr["shop"]["games"~"card|tcg|ccg",i](${bbox});
+  nwr["shop"]["collector"~"card|tcg|ccg",i](${bbox});
 );
 out center tags;`;
 }

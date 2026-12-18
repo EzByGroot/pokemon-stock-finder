@@ -10,7 +10,7 @@ import { useIsMobile } from '../lib/useMedia';
 import { LocationBar } from '../components/LocationBar';
 import { BottomSheet, type SheetSnap } from '../components/BottomSheet';
 import { DemoBadge, Empty, Notice, OfferRow, Spinner, Toggle } from '../components/ui';
-import { ReportModal } from '../components/Modals';
+import { AddStoreModal, ReportModal } from '../components/Modals';
 import { StoreVerifyCard, VerifyBanner } from '../components/Verify';
 import { useVerify } from '../lib/verify';
 import { IconLocate } from '../components/Icons';
@@ -101,6 +101,7 @@ function StoreList({
   onPick,
   hiddenByStock = 0,
   onShowAll,
+  onAdd,
 }: {
   stores: Store[];
   loading: boolean;
@@ -108,7 +109,16 @@ function StoreList({
   /** Magasins masqués par le filtre « Avec stock ». */
   hiddenByStock?: number;
   onShowAll?: () => void;
+  onAdd?: () => void;
 }) {
+  const addFooter = onAdd && !loading && (
+    <div className="add-store">
+      <div className="muted small">Une boutique TCG manque sur la carte ?</div>
+      <button className="btn btn-sm" onClick={onAdd}>
+        + Ajouter une boutique
+      </button>
+    </div>
+  );
   if (!loading && stores.length === 0 && hiddenByStock > 0)
     return (
       <Empty title="Aucun stock connu pour l'instant" icon="⚪">
@@ -123,9 +133,12 @@ function StoreList({
     );
   if (!loading && stores.length === 0)
     return (
-      <Empty title="Aucun magasin trouvé" icon="🏪">
-        Élargissez le rayon ou changez de zone.
-      </Empty>
+      <>
+        <Empty title="Aucun magasin trouvé" icon="🏪">
+          Élargissez le rayon ou changez de zone.
+        </Empty>
+        {addFooter}
+      </>
     );
   return (
     <div className="store-list">
@@ -152,6 +165,7 @@ function StoreList({
           </button>
         );
       })}
+      {addFooter}
     </div>
   );
 }
@@ -164,6 +178,7 @@ function StoreDetail({
   onBack,
   onReport,
   verify,
+  onDelete,
 }: {
   store: Store;
   positionLabel: string;
@@ -172,6 +187,7 @@ function StoreDetail({
   onBack: () => void;
   onReport: (productId?: string) => void;
   verify: ReturnType<typeof useVerify>;
+  onDelete?: () => void;
 }) {
   return (
     <div className="store-detail">
@@ -189,7 +205,8 @@ function StoreDetail({
       </div>
       {store.address && <div>{store.address}</div>}
       <div className="muted small">
-        📍 {formatDistance(store.distanceKm)} de « {positionLabel} »{store.openingHours ? ` · Horaires : ${store.openingHours}` : ''}
+        {store.distanceKm != null && `📍 ${formatDistance(store.distanceKm)} de « ${positionLabel} »`}
+        {store.openingHours ? `${store.distanceKm != null ? ' · ' : ''}Horaires : ${store.openingHours}` : ''}
       </div>
       <div className="store-actions">
         <a className="btn btn-sm" href={`https://www.google.com/maps/dir/?api=1&destination=${store.lat},${store.lon}`} target="_blank" rel="noreferrer">
@@ -208,7 +225,16 @@ function StoreDetail({
         <button className="btn btn-sm btn-primary" onClick={() => onReport()}>
           + Signaler un stock
         </button>
+        {store.source === 'user' && onDelete && (
+          <button
+            className="btn btn-sm btn-ghost"
+            onClick={() => window.confirm(`Supprimer « ${store.name} » et ses signalements ?`) && onDelete()}
+          >
+            Supprimer
+          </button>
+        )}
       </div>
+      {store.source === 'user' && <div className="muted small">Boutique ajoutée à la main.</div>}
       <StoreVerifyCard store={store} v={verify} />
       <h3 className="section-title">Stocks connus dans ce magasin</h3>
       {loading && <Spinner />}
@@ -237,6 +263,7 @@ export default function MapPage() {
   const [selected, setSelected] = useState<Store | null>(null);
   const [flyTarget, setFlyTarget] = useState<{ lat: number; lon: number; n: number } | null>(null);
   const [report, setReport] = useState<{ storeId: string; productId?: string; fromSite?: string; storeName?: string } | null>(null);
+  const [adding, setAdding] = useState(false);
   const verify = useVerify((p) => setReport({ storeId: p.storeId, productId: p.productId, fromSite: p.retailerName, storeName: p.storeName }));
   const [snap, setSnap] = useState<SheetSnap>('peek');
 
@@ -272,7 +299,8 @@ export default function MapPage() {
     setSelected(null);
   };
 
-  const physical = retailers.filter((r) => r.physicalStores);
+  // Boutiques TCG en premier : ce sont elles qui reçoivent souvent les produits Pokémon en premier.
+  const physical = retailers.filter((r) => r.physicalStores).sort((a, b) => Number(b.id === 'tcg') - Number(a.id === 'tcg'));
 
   const map = (
     <MapContainer center={[position.lat, position.lon]} zoom={zoomForRadius(radiusKm)} preferCanvas zoomControl={!isMobile} className="map">
@@ -322,12 +350,27 @@ export default function MapPage() {
       onBack={() => setSelected(null)}
       onReport={(productId) => setReport({ storeId: selected.id, productId })}
       verify={verify}
+      onDelete={async () => {
+        await api.del(`/api/stores/${encodeURIComponent(selected.id)}`);
+        setSelected(null);
+        bump();
+      }}
     />
   );
 
   const reportModal = (
     <>
       <VerifyBanner v={verify} />
+      {adding && (
+        <AddStoreModal
+          center={mapCenter ?? position}
+          onClose={() => setAdding(false)}
+          onDone={(s) => {
+            bump();
+            pickStore({ ...s, distanceKm: distanceKm(position, s) });
+          }}
+        />
+      )}
       {report && (
         <ReportModal
           storeId={report.storeId}
@@ -396,7 +439,7 @@ export default function MapPage() {
             )
           }
         >
-          {selected ? detail : <StoreList stores={stores} loading={loading} onPick={(s) => pickStore(s)} hiddenByStock={hiddenByStock} onShowAll={() => setOnlyWithStock(false)} />}
+          {selected ? detail : <StoreList stores={stores} loading={loading} onPick={(s) => pickStore(s)} hiddenByStock={hiddenByStock} onShowAll={() => setOnlyWithStock(false)} onAdd={() => setAdding(true)} />}
         </BottomSheet>
         {reportModal}
       </div>
@@ -444,7 +487,7 @@ export default function MapPage() {
               <h2 className="section-title">
                 {stores.length} magasin{stores.length > 1 ? 's' : ''} dans {radiusKm} km
               </h2>
-              <StoreList stores={stores} loading={loading} onPick={(s) => pickStore(s)} hiddenByStock={hiddenByStock} onShowAll={() => setOnlyWithStock(false)} />
+              <StoreList stores={stores} loading={loading} onPick={(s) => pickStore(s)} hiddenByStock={hiddenByStock} onShowAll={() => setOnlyWithStock(false)} onAdd={() => setAdding(true)} />
             </>
           )}
         </aside>

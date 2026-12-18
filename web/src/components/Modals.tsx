@@ -388,3 +388,131 @@ export function AddProductModal({ onClose, onDone }: { onClose: () => void; onDo
     </Modal>
   );
 }
+
+/** Boutique absente d'OpenStreetMap (souvent une petite boutique TCG) : ajout à la main. */
+export function AddStoreModal({ center, onClose, onDone }: { center: { lat: number; lon: number }; onClose: () => void; onDone: (s: Store) => void }) {
+  const [name, setName] = useState('');
+  const [kind, setKind] = useState<'tcg' | 'independant'>('tcg');
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState<{ label: string; lat: number; lon: number }[]>([]);
+  const [place, setPlace] = useState<{ label: string; lat: number; lon: number } | null>(null);
+  const [phone, setPhone] = useState('');
+  const [website, setWebsite] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const search = async () => {
+    setErr(null);
+    try {
+      const r = await api.get<{ results: { label: string; lat: number; lon: number }[] }>(`/api/geocode${qs({ q })}`);
+      setResults(r.results);
+      if (!r.results.length) setErr('Adresse introuvable : essayez « numéro rue, ville », ou placez la boutique au centre de la carte.');
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+  const submit = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const url = website.trim() && !/^https?:\/\//i.test(website.trim()) ? `https://${website.trim()}` : website.trim();
+      const r = await api.post<{ store: Store }>('/api/stores', {
+        name,
+        kind,
+        lat: place!.lat,
+        lon: place!.lon,
+        address: place!.label.startsWith('Centre de la carte') ? null : place!.label.split(',').slice(0, 3).join(',').trim(),
+        phone: phone || null,
+        website: url || null,
+      });
+      onDone(r.store);
+      onClose();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title="Ajouter une boutique" onClose={onClose}>
+      <Notice>
+        Une boutique TCG manque sur la carte ? Ajoutez-la : vous pourrez ensuite y signaler du stock et recevoir des alertes.
+        {IS_STANDALONE && ' Elle est enregistrée sur cet appareil.'}
+      </Notice>
+      <div className="field">
+        <label>Nom de la boutique</label>
+        <input maxLength={120} placeholder="ex : Le Repaire du Joueur" value={name} onChange={(e) => setName(e.target.value)} />
+      </div>
+      <div className="field">
+        <label>Type</label>
+        <div className="seg wrap">
+          <button type="button" className={kind === 'tcg' ? 'active' : ''} onClick={() => setKind('tcg')}>
+            Boutique TCG / jeux de cartes
+          </button>
+          <button type="button" className={kind === 'independant' ? 'active' : ''} onClick={() => setKind('independant')}>
+            Jouets, mangas, autre
+          </button>
+        </div>
+      </div>
+      <div className="field">
+        <label>Emplacement</label>
+        {place ? (
+          <div className="row gap">
+            <div className="grow small">📍 {place.label}</div>
+            <button className="btn btn-sm btn-ghost" onClick={() => setPlace(null)}>
+              Changer
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="row gap">
+              <input className="grow" placeholder="Adresse : 12 rue …, Castres" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && q.trim() && search()} />
+              <button className="btn btn-sm" disabled={!q.trim()} onClick={search}>
+                Chercher
+              </button>
+            </div>
+            {results.length > 0 && (
+              <div className="geo-results">
+                {results.map((r, i) => (
+                  <button key={i} className="geo-result" onClick={() => (setPlace(r), setResults([]))}>
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            <button className="btn btn-sm btn-ghost" onClick={() => setPlace({ label: 'Centre de la carte (déplacez la carte avant d’ouvrir cette fenêtre)', ...center })}>
+              Placer au centre de la carte
+            </button>
+          </>
+        )}
+      </div>
+      <div className="field">
+        <label>Téléphone (facultatif, pour appeler la boutique)</label>
+        <input inputMode="tel" maxLength={40} placeholder="05 63 …" value={phone} onChange={(e) => setPhone(e.target.value)} />
+      </div>
+      <div className="field">
+        <label>Site web (facultatif)</label>
+        <input inputMode="url" maxLength={300} placeholder="www.exemple.fr" value={website} onChange={(e) => setWebsite(e.target.value)} />
+      </div>
+      {place && (
+        <p className="muted small">
+          Pour qu'elle apparaisse aussi pour tout le monde, vous pouvez la signaler sur{' '}
+          <a href={`https://www.openstreetmap.org/note/new#map=18/${place.lat}/${place.lon}`} target="_blank" rel="noreferrer">
+            OpenStreetMap
+          </a>
+          .
+        </p>
+      )}
+      {err && <Notice kind="error">{err}</Notice>}
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={onClose}>
+          Annuler
+        </button>
+        <button className="btn btn-primary" disabled={name.trim().length < 2 || !place || busy} onClick={submit}>
+          Ajouter la boutique
+        </button>
+      </div>
+    </Modal>
+  );
+}

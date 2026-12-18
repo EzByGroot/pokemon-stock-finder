@@ -16,6 +16,7 @@ import { action } from './action.js';
 import { cdiscount } from './cdiscount.js';
 import { amazon } from './amazon.js';
 import { pokemoncenter } from './pokemoncenter.js';
+import { tcgShop, isTcgShop } from './tcg.js';
 import { independent } from './independent.js';
 
 export type { RetailerDefinition } from './types.js';
@@ -39,6 +40,7 @@ export const RETAILERS: RetailerDefinition[] = [
   cdiscount,
   amazon,
   pokemoncenter,
+  tcgShop,
   independent,
 ];
 
@@ -86,7 +88,7 @@ export function classifyOsmTags(tags: Record<string, string>, specialistTypes: s
     if (brand && new RegExp(r.osm.brand, 'i').test(brand)) return r.id;
     if (!brand && r.osm.name && name && new RegExp(r.osm.name, 'i').test(name)) return r.id;
   }
+  if (tags.shop && isTcgShop(tags)) return 'tcg';
   if (tags.shop && specialistTypes.includes(tags.shop)) return 'independant';
-  if (/pok[eé]mon|\btcg\b|cartes? à collectionner|trading card/i.test(name)) return 'independant';
   return null;
 }

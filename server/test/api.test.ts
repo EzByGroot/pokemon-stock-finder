@@ -58,6 +58,21 @@ describe('magasins', () => {
   });
 });
 
+describe('boutiques ajoutées à la main', () => {
+  it('ajoute une boutique TCG absente d’OpenStreetMap, puis la supprime', async () => {
+    const add = await send('POST', '/api/stores', { name: 'Le Coin des Cartes', kind: 'tcg', lat: PARIS.lat + 0.01, lon: PARIS.lon, phone: '01 23 45 67 89', website: '' });
+    expect(add.status).toBe(200);
+    expect(add.body.store).toMatchObject({ retailerId: 'tcg', retailerName: 'Boutique TCG', source: 'user' });
+    const list = await get(`/api/stores?lat=${PARIS.lat}&lon=${PARIS.lon}&radius=5&retailers=tcg`);
+    expect(list.body.stores.map((s: { name: string }) => s.name)).toContain('Le Coin des Cartes');
+    expect((await send('POST', '/api/stores', { name: 'x', lat: 1, lon: 1 })).status).toBe(400);
+    // Les magasins OpenStreetMap ne peuvent pas être supprimés.
+    expect((await send('DELETE', `/api/stores/${encodeURIComponent(list.body.stores.find((s: { source: string }) => s.source === 'osm')?.id ?? 'osm:node/1')}`)).status).toBe(404);
+    expect((await send('DELETE', `/api/stores/${encodeURIComponent(add.body.store.id)}`)).status).toBe(200);
+    expect((await get(`/api/stores/${encodeURIComponent(add.body.store.id)}`)).status).toBe(404);
+  });
+});
+
 describe('pages produits, stocks et alertes', () => {
   it('surveille une page produit et notifie un retour en stock (une seule fois)', async () => {
     const productId = 'coffret-dresseur-d-elite-ecarlate-et-violet-aventures-ensemble';

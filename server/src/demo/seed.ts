@@ -20,7 +20,7 @@ const DEMO_STORES: [retailerId: string, label: string, dLat: number, dLon: numbe
   ['smyths', 'Smyths Toys', 0.2, -0.15],
   ['joueclub', 'JouéClub', 0.03, 0.05],
   ['kingjouet', 'King Jouet', -0.04, -0.12],
-  ['independant', 'Boutique TCG', 0.005, -0.03],
+  ['tcg', 'Boutique TCG', 0.005, -0.03],
   ['intermarche', 'Intermarché', 0.35, 0.3],
   ['boulanger', 'Boulanger', -0.3, -0.25],
 ];

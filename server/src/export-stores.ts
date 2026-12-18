@@ -36,6 +36,8 @@ export const ZONES: { id: string; box: [number, number, number, number] }[] = [
   { id: 'mayotte', box: [-14, 44, -12, 46] },
 ];
 
+/** Version des règles de classement : la changer fait recharger toutes les zones (ex. nouvelle catégorie « Boutique TCG »). */
+export const RULES_VERSION = 2;
 export const REFRESH_MS = 20 * 3600_000; // une zone est redemandée au plus une fois par jour
 const BUDGET_MS = 8 * 60_000; // temps maximal par exécution : les zones restantes passent à la suivante
 const PAUSE_MS = 5_000; // politesse envers les serveurs Overpass
@@ -45,7 +47,7 @@ const MIRRORS = [config.overpassUrl, 'https://overpass.openstreetmap.fr/api/inte
 export interface StoresIndex {
   v: 1;
   /** Date de mise à jour de chaque zone. */
-  zones: Record<string, { box: [number, number, number, number]; at: string; count: number }>;
+  zones: Record<string, { box: [number, number, number, number]; at: string; count: number; rules?: number }>;
   /** Carrés de 1° qui ont au moins un magasin (fichier stores/<clé>.json). */
   blocks: string[];
 }
@@ -122,8 +124,10 @@ export async function exportStores(outDir: string, opts: { fetchFn?: typeof fetc
   }
   const start = now();
   // Zones jamais chargées d'abord, puis les plus anciennes.
-  const todo = ZONES.filter((z) => !index.zones[z.id] || now() - Date.parse(index.zones[z.id].at) > REFRESH_MS).sort(
-    (a, b) => Date.parse(index.zones[a.id]?.at ?? '1970-01-01') - Date.parse(index.zones[b.id]?.at ?? '1970-01-01'),
+  // Zones jamais chargées, puis chargées avec d'anciennes règles, puis les plus anciennes.
+  const rank = (id: string) => (!index.zones[id] ? 0 : index.zones[id].rules !== RULES_VERSION ? 1 : 2);
+  const todo = ZONES.filter((z) => rank(z.id) < 2 || now() - Date.parse(index.zones[z.id].at) > REFRESH_MS).sort(
+    (a, b) => rank(a.id) - rank(b.id) || Date.parse(index.zones[a.id]?.at ?? '1970-01-01') - Date.parse(index.zones[b.id]?.at ?? '1970-01-01'),
   );
   let done = 0;
   let failed = false;
@@ -157,7 +161,7 @@ export async function exportStores(outDir: string, opts: { fetchFn?: typeof fetc
         }
       }
       index.blocks = [...blocks].sort();
-      index.zones[z.id] = { box: z.box, at: new Date(now()).toISOString(), count: stores.length };
+      index.zones[z.id] = { box: z.box, at: new Date(now()).toISOString(), count: stores.length, rules: RULES_VERSION };
       fs.writeFileSync(indexFile, JSON.stringify(index));
       done++;
       log.info(`Magasins : zone ${z.id} → ${stores.length} magasins`);

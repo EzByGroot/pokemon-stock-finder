@@ -4,7 +4,8 @@ import { parseRobots, isAllowed } from '../src/lib/http.js';
 import { haversineKm, tilesForBBox, bboxAround } from '../src/lib/geo.js';
 import { parseOverpass, buildOverpassQuery } from '../src/stores/overpass.js';
 import { guessCategory } from '../src/catalog/categories.js';
-import { retailerForUrl } from '../src/retailers/index.js';
+import { retailerForUrl, classifyOsmTags } from '../src/retailers/index.js';
+import { SPECIALIST_SHOP_TYPES } from '../src/retailers/independent.js';
 import * as f from './fixtures.js';
 
 describe('données structurées des pages produits', () => {
@@ -56,12 +57,27 @@ describe('OpenStreetMap', () => {
     expect(ids['osm:node/1']).toBe('micromania');
     expect(ids['osm:way/2']).toBeUndefined(); // Carrefour City
     expect(ids['osm:way/3']).toBe('carrefour');
-    expect(ids['osm:node/4']).toBe('independant');
+    expect(ids['osm:node/4']).toBe('tcg'); // boutique de jeux
     expect(ids['osm:node/5']).toBeUndefined();
     expect(ids['osm:node/6']).toBe('leclerc');
     expect(ids['osm:node/7']).toBeUndefined(); // Drive
     expect(ids['osm:node/8']).toBe('fnac');
     expect(ids['osm:node/9']).toBe('kingjouet');
+  });
+  it('reconnaît les boutiques TCG', () => {
+    const c = (tags: Record<string, string>) => classifyOsmTags(tags, SPECIALIST_SHOP_TYPES);
+    expect(c({ shop: 'games', name: 'Le Repaire du Joueur' })).toBe('tcg');
+    expect(c({ shop: 'collector', name: 'Collections & Co' })).toBe('tcg');
+    expect(c({ shop: 'comics', name: 'Manga Kingdom' })).toBe('independant');
+    expect(c({ shop: 'comics', name: 'Manga & TCG Store' })).toBe('tcg');
+    expect(c({ shop: 'books', name: 'Cards Hunter' })).toBe('tcg');
+    expect(c({ shop: 'variety_store', name: 'Pokéshop Castres' })).toBe('tcg');
+    expect(c({ shop: 'variety_store', name: 'Bazar du Centre' })).toBe(null);
+    expect(c({ shop: 'variety_store', name: 'Pokémon Corner' })).toBe('tcg');
+    expect(c({ shop: 'hobby', games: 'trading_cards;board' })).toBe('tcg');
+    expect(c({ shop: 'stationery', name: 'Cards & Gifts' })).toBe(null); // cartes de vœux
+    expect(c({ shop: 'toys', name: 'Magic Toys' })).toBe('independant'); // « Magic » seul ne suffit pas
+    expect(c({ shop: 'toys', brand: 'King Jouet', name: 'King Jouet' })).toBe('kingjouet');
   });
   it('adresse composée', () => expect(stores.find((s) => s.id === 'osm:node/1')).toMatchObject({ address: '10 Rue de Rivoli', city: 'Paris' }));
   it('requête Overpass sans motifs incompatibles POSIX', () => {

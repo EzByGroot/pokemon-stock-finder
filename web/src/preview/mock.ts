@@ -60,7 +60,7 @@ const DEMO: [string, string, number, number][] = [
   ['smyths', 'Smyths Toys', 0.2, -0.15],
   ['joueclub', 'JouéClub', 0.03, 0.05],
   ['kingjouet', 'King Jouet', -0.04, -0.12],
-  ['independant', 'Boutique TCG', 0.005, -0.03],
+  ['tcg', 'Boutique TCG', 0.005, -0.03],
   ['intermarche', 'Intermarché', 0.35, 0.3],
   ['boulanger', 'Boulanger', -0.3, -0.25],
   ['lagranderecre', 'La Grande Récré', -0.09, 0.2],

@@ -41,6 +41,8 @@ interface State {
   notificationsEnabled: boolean;
   seenOnline: Record<string, StockStatus>; // dernier statut connu des offres en ligne (pour détecter les retours en stock)
   seq: number;
+  /** Boutiques absentes d'OpenStreetMap, ajoutées à la main sur cet appareil. */
+  customStores?: ParsedStore[];
 }
 interface Snapshot {
   generatedAt: string | null;
@@ -191,11 +193,11 @@ function loadStaticBlock(idx: StaticIndex, key: string): Promise<boolean> {
   return p;
 }
 
-const getStore = (id: string): CachedStore | undefined => staticStores.get(id) ?? storeCache.stores[id];
+const getStore = (id: string): CachedStore | undefined => staticStores.get(id) ?? storeCache.stores[id] ?? S.customStores?.find((s) => s.id === id);
 
 /** Garde un magasin dans le stockage du téléphone (magasin consulté ou signalé). */
 function keepStore(s: CachedStore) {
-  if (storeCache.stores[s.id]) return;
+  if (storeCache.stores[s.id] || s.id.startsWith('user:')) return; // boutiques ajoutées à la main : déjà dans S.customStores
   storeCache.stores[s.id] = s;
   saveStoreCache();
 }
@@ -348,6 +350,7 @@ async function ensureCoverage(lat: number, lon: number, radius: number): Promise
 function storesIn(lat: number, lon: number, radius: number, rets: string[] = []) {
   const merged = new Map<string, CachedStore>(Object.entries(storeCache.stores));
   for (const [id, s] of staticStores) merged.set(id, s);
+  for (const s of S.customStores ?? []) merged.set(s.id, s);
   return [...merged.values()]
     .filter((s) => !rets.length || rets.includes(s.retailerId))
     .map((s) => ({ s, d: haversineKm(lat, lon, s.lat, s.lon) }))
@@ -369,7 +372,7 @@ function serStore(s: ParsedStore, d?: number) {
     website: s.website,
     phone: s.phone,
     openingHours: s.openingHours,
-    source: 'osm',
+    source: s.id.startsWith('user:') ? 'user' : 'osm',
     isDemo: false,
     distanceKm: d != null ? Math.round(d * 10) / 10 : undefined,
   };
@@ -519,6 +522,39 @@ export async function localRequest(method: string, url: string, body?: any): Pro
     const id = decodeURIComponent(m(/^\/api\/favorites\/(.+)$/)![1]);
     S.favorites = S.favorites.filter((f) => f !== id);
     if (method === 'PUT') S.favorites.unshift(id);
+    res = { ok: true };
+  } else if (path === '/api/stores' && method === 'POST') {
+    const name = String(body?.name ?? '').trim();
+    const lat = Number(body?.lat), lon = Number(body?.lon);
+    if (name.length < 2 || !Number.isFinite(lat) || !Number.isFinite(lon)) throw new LocalError('Nom et emplacement de la boutique obligatoires');
+    const st: ParsedStore = {
+      id: `user:${Date.now().toString(36)}${S.seq++}`,
+      retailerId: body.kind === 'independant' ? 'independant' : 'tcg',
+      name: name.slice(0, 120),
+      address: body.address?.trim() || null,
+      postcode: null,
+      city: null,
+      lat,
+      lon,
+      website: body.website?.trim() || null,
+      phone: body.phone?.trim() || null,
+      openingHours: null,
+    };
+    S.customStores = [...(S.customStores ?? []), st];
+    save();
+    notifyStores();
+    res = { store: serStore(st) };
+  } else if (method === 'DELETE' && m(/^\/api\/stores\/(.+)$/)) {
+    const id = decodeURIComponent(m(/^\/api\/stores\/(.+)$/)![1]);
+    if (!S.customStores?.some((s) => s.id === id)) throw new LocalError('Seules les boutiques ajoutées à la main peuvent être supprimées', 404);
+    S.customStores = S.customStores.filter((s) => s.id !== id);
+    if (storeCache.stores[id]) {
+      delete storeCache.stores[id];
+      saveStoreCache();
+    }
+    S.reports = S.reports.filter((o) => o.storeId !== id);
+    save();
+    notifyStores();
     res = { ok: true };
   } else if (path === '/api/stores' || path === '/api/summary') {
     const lat = Number(p.get('lat')), lon = Number(p.get('lon')), radius = Number(p.get('radius') ?? 20);
