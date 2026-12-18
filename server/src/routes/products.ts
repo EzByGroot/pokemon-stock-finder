@@ -26,6 +26,7 @@ export function productRoutes(app: FastifyInstance, ctx: AppContext) {
       stock: r.stock,
       hasStoreConnector: !!r.storeStockConnector,
       searchUrl: r.searchUrl ? r.searchUrl('Pokémon') : null,
+      pokemonUrl: r.pokemonUrl ?? null,
     })),
   );
 

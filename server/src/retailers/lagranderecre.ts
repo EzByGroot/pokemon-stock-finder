@@ -8,6 +8,6 @@ export const lagranderecre: RetailerDefinition = {
   domains: ['lagranderecre.fr'],
   physicalStores: true,
   osm: { brand: '^la grande r[ée]cr[ée]', name: '^la grande r[ée]cr[ée]' },
-  searchUrl: (q) => `https://www.lagranderecre.fr/recherche?q=${encodeURIComponent(q)}`,
+  searchUrl: (q) => `https://www.lagranderecre.fr/search?q=${encodeURIComponent(q)}`,
   stock: { online: 'product-page', store: 'user-reports', notes: "Pas d'API publique. Stock en magasin via signalements." },
 };

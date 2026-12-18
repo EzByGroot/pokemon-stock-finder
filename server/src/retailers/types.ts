@@ -26,6 +26,8 @@ export interface RetailerDefinition {
   };
   /** Lien de recherche sur le site de l'enseigne (bouton « Chercher sur le site »). */
   searchUrl?: (query: string) => string;
+  /** Page « cartes Pokémon » de l'enseigne (vérification générale, sans produit précis). */
+  pokemonUrl?: string;
   stock: {
     /** Disponibilité en ligne vérifiable automatiquement via la page produit (données structurées schema.org). */
     online: 'product-page' | 'none';

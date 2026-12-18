@@ -8,6 +8,7 @@ import type { Retailer } from './types';
  * indiquez ce que vous avez vu (signalement daté, marqué « vu sur le site »).
  */
 export function verifyUrl(retailer: Retailer | undefined, productName?: string): string | null {
+  if (!productName && retailer?.pokemonUrl) return retailer.pokemonUrl;
   if (!retailer?.searchUrl) return null;
   const q = productName ? `${productName.replace(/\s+–\s+/g, ' ')}` : 'Pokémon';
   return retailer.searchUrl.replace(encodeURIComponent('Pokémon'), encodeURIComponent(q));

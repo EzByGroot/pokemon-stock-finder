@@ -8,6 +8,7 @@ export const leclerc: RetailerDefinition = {
   domains: ['e.leclerc', 'leclerc.com'],
   physicalStores: true,
   osm: { brand: '^(e\\.? ?leclerc|espace culturel e\\.? ?leclerc)$', name: '^(e\\.? ?leclerc|espace culturel)', exclude: 'drive|station|location|voyages|optique' },
+  pokemonUrl: 'https://www.e.leclerc/cat/cartes-pokemon',
   searchUrl: (q) => `https://www.e.leclerc/recherche?q=${encodeURIComponent(q)}`,
   stock: {
     online: 'product-page',

@@ -8,6 +8,7 @@ export const smyths: RetailerDefinition = {
   domains: ['smythstoys.com'],
   physicalStores: true,
   osm: { brand: '^smyths', name: '^smyths' },
+  pokemonUrl: 'https://www.smythstoys.com/fr/fr-fr/jouets/jeux-de-societe-et-puzzles/cartes-a-collectionner/cartes-pokemon/c/SM1301061101',
   searchUrl: (q) => `https://www.smythstoys.com/fr/fr-fr/search/?text=${encodeURIComponent(q)}`,
   stock: {
     online: 'product-page',

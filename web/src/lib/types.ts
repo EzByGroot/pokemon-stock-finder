@@ -82,6 +82,7 @@ export interface Retailer {
   stock: { online: 'product-page' | 'none'; store: 'connector' | 'user-reports'; notes: string };
   hasStoreConnector: boolean;
   searchUrl: string | null;
+  pokemonUrl?: string | null;
 }
 
 export interface Category {

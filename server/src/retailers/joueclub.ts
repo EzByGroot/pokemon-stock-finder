@@ -8,6 +8,6 @@ export const joueclub: RetailerDefinition = {
   domains: ['joueclub.fr'],
   physicalStores: true,
   osm: { brand: '^jou[ée] ?club', name: '^jou[ée] ?club' },
-  searchUrl: (q) => `https://www.joueclub.fr/recherche?q=${encodeURIComponent(q)}`,
+  searchUrl: (q) => `https://www.joueclub.fr/contenu/resultat-de-recherche-produits.html?searchText=${encodeURIComponent(q)}`,
   stock: { online: 'product-page', store: 'user-reports', notes: "Pas d'API publique. Stock en magasin via signalements." },
 };
